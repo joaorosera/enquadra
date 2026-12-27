@@ -40,11 +40,14 @@ enum Olho {
         let ini = CFAbsoluteTimeGetCurrent()
         func olha(_ ps: [Quadro], ate limite: Double) -> [Visto] {
             var o = [Visto?](repeating: nil, count: ps.count); let trava = NSLock()
-            DispatchQueue.concurrentPerform(iterations: ps.count) { i in
+            DispatchQueue.concurrentPerform(iterations: ps.count) { (i: Int) -> Void in
                 guard CFAbsoluteTimeGetCurrent() - ini < limite, let c = corta(cena, ps[i]) else { return }
-                let rs = rotulos(c), mau = rs.reduce(0) { $0 + (Nomes.evita[$1.0] ?? 0) * $1.1 }
-                let b = rs.compactMap { r in Nomes.bons[r.0].map { ($0, r.1) } }.filter { $0.1 > 0.2 }.max { $0.0.peso * $0.1 < $1.0.peso * $1.1 }
-                trava.lock(); o[i] = Visto(ps[i], nome: b?.0.nome, peso: b?.0.peso ?? 0, certeza: b?.1 ?? 0, mau: min(1, mau)); trava.unlock()
+                var mau = 0.0, melhor = 0.0, v = Visto(ps[i])
+                for (id, certeza) in rotulos(c) {
+                    if let m = Nomes.evita[id] { mau += m * certeza }
+                    if certeza > 0.2, let b = Nomes.bons[id], b.peso * certeza > melhor { melhor = b.peso * certeza; v.nome = b.nome; v.peso = b.peso; v.certeza = certeza }
+                }
+                v.mau = Swift.min(1, mau); trava.lock(); o[i] = v; trava.unlock()
             }
             return o.compactMap { $0 }
         }
@@ -54,13 +57,19 @@ enum Olho {
         let c = Cena(rgba: Imagem.rgba(cena, w: w, h: h), w: w, h: h, achados: achados, atencao: at.results?.first.flatMap { mapa($0.pixelBuffer, w, h) })
         var cs = c.fotos(achados, vistos: vistos, min: menor, max: maior, quantas: 9)
         // segunda passada: vizinhos das duas melhores, pra fechar certinho no assunto
-        let perto = cs.filter { $0.tema > 0.18 }.prefix(2).flatMap { k in [(0.0, 0.0, 1.0), (0.06, 0, 1), (-0.06, 0, 1), (0, 0.06, 1), (0, -0.06, 1), (0, 0, 0.84), (0, 0, 1.18)].map { dx, dy, z -> Quadro in
-            let f = Swift.min(maior, Swift.max(menor, k.quadro.w * z)), x = Swift.min(1 - f, Swift.max(0, k.quadro.cx + dx - f / 2)), y = Swift.min(1 - f, Swift.max(0, k.quadro.cy + dy - f / 2)); return Quadro(x, y, x + f, y + f) } }
+        let voltas: [(Double, Double, Double)] = [(0, 0, 1), (0.06, 0, 1), (-0.06, 0, 1), (0, 0.06, 1), (0, -0.06, 1), (0, 0, 0.84), (0, 0, 1.18)]
+        var perto: [Quadro] = []
+        for k in cs.filter({ $0.tema > 0.18 }).prefix(2) {
+            for (dx, dy, z) in voltas {
+                let f: Double = Swift.min(maior, Swift.max(menor, k.quadro.w * z)), x: Double = Swift.min(1 - f, Swift.max(0, k.quadro.cx + dx - f / 2)), y: Double = Swift.min(1 - f, Swift.max(0, k.quadro.cy + dy - f / 2))
+                perto.append(Quadro(x, y, x + f, y + f))
+            }
+        }
         if !perto.isEmpty { vistos += olha(perto, ate: 3.2); cs = c.fotos(achados, vistos: vistos, min: menor, max: maior, quantas: 9) }
 
         // nota estética da Apple: decide entre boas opções e afina o enquadramento
         var fotos = [Foto?](repeating: nil, count: cs.count); let trava = NSLock()
-        DispatchQueue.concurrentPerform(iterations: cs.count) { i in
+        DispatchQueue.concurrentPerform(iterations: cs.count) { (i: Int) -> Void in
             let k = cs[i]; guard let r = corta(cena, k.quadro) else { return }
             let e = estetica(r) ?? 0, f = Foto(quadro: k.quadro, nota: k.nota + 0.4 * e, nome: k.assunto?.nome ?? nomeia(k.quadro, vistos), foco: c.miolo(k), media: k.media, detalhe: k.detalhe, centroX: k.centroX)
             trava.lock(); fotos[i] = f; trava.unlock()

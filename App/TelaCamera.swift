@@ -50,19 +50,29 @@ struct TelaCamera: View {
     }
     private func razao(_ p: (String, Double)) -> some View { Button { c.usa(proporcao: p.1) } label: { if p.0 == c.proporcao { Label(p.0, systemImage: "checkmark") } else { Text(p.0) } } }
 
+    private var valorISO: Binding<Double> { Binding(get: { log2(max(c.expo.iso, c.expo.isoMin)) }, set: { c.poe(iso: pow(2, $0)) }) }
+    private var valorTempo: Binding<Double> { Binding(get: { max(-13, min(-1, log2(max(c.expo.tempo, 0.0001)))) }, set: { c.poe(tempo: pow(2, $0)) }) }
+    private func valorManual(_ k: String) -> String {
+        let e = c.expo
+        if k == "ISO" { return "\(Int(e.iso))" }
+        if k == "Luz" { return String(format: "%+.1f", e.ev).replacingOccurrences(of: ".", with: ",") }
+        if e.tempo >= 0.3 { return String(format: "%.1fs", e.tempo).replacingOccurrences(of: ".", with: ",") }
+        let d: Double = 1 / max(e.tempo, 0.00001); return "1/\(Int(d.rounded()))"
+    }
     /// Luz, ISO e tempo na mão. Tocar em Auto devolve tudo pro iPhone.
     private var painelManual: some View {
         let e = c.expo
         return VStack(spacing: 2) {
             HStack(spacing: 6) {
                 Button { c.expoAutomatica() } label: { Text("Auto").foregroundStyle(c.expoAuto ? Color.fundo : .tinta).padding(.horizontal, 14).frame(height: 34).background(c.expoAuto ? Color.marca : .painel, in: Capsule()) }
-                ForEach([("Luz", String(format: "%+.1f", e.ev).replacingOccurrences(of: ".", with: ",")), ("ISO", "\(Int(e.iso))"), ("Tempo", e.tempo >= 0.3 ? String(format: "%.1fs", e.tempo).replacingOccurrences(of: ".", with: ",") : "1/\(Int((1 / max(e.tempo, 1e-5)).rounded()))")], id: \.0) { k, v in
+                ForEach(["Luz", "ISO", "Tempo"], id: \.self) { k in
+                    let v = valorManual(k)
                     Button { qualManual = k } label: { HStack(spacing: 5) { Text(k).foregroundStyle(Color.fraca); Text(v).monospacedDigit() }.foregroundStyle(qualManual == k ? Color.marca : .tinta).frame(maxWidth: .infinity, minHeight: 34).background(Color.painel, in: Capsule()) }
                 }
             }.font(.system(size: 13, weight: .semibold))
             switch qualManual {
-            case "ISO": Slider(value: Binding(get: { log2(max(e.iso, e.isoMin)) }, set: { c.poe(iso: pow(2, $0)) }), in: log2(e.isoMin)...log2(max(e.isoMax, e.isoMin + 1)))
-            case "Tempo": Slider(value: Binding(get: { log2(max(e.tempo, 1 / 8000)) }, set: { c.poe(tempo: pow(2, $0)) }), in: log2(1.0 / 8000)...log2(0.5))
+            case "ISO": Slider(value: valorISO, in: log2(e.isoMin)...log2(max(e.isoMax, e.isoMin + 1)))
+            case "Tempo": Slider(value: valorTempo, in: -13.0 ... -1.0)
             default: Slider(value: Binding(get: { e.ev }, set: { c.poeEV($0) }), in: -3...3)
             }
         }.tint(.marca).padding(.horizontal, 12).padding(.top, 8)
