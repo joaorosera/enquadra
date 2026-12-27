@@ -1,7 +1,7 @@
 import { POSES, alvo, coach } from './coach.js';
 import { AW, PESO, mapas, achaFotos, pedacos, nomeia } from './acha.js';
 import { RW, cinza, criaRastro, salto } from './rastro.js';
-import { COCO, COMIDA, CONSTRUCAO, traduz, resume } from './nomes.js';
+import { COCO, COMIDA, CONSTRUCAO, traduz, resume, bicho } from './nomes.js';
 import { FILMES, criaMotor } from './motor.js';
 import { criaEditor } from './editor.js';
 
@@ -188,12 +188,13 @@ async function procura() {
   const m = mapas(tx.getImageData(0, 0, t.width, t.height).data, mh, bons), lim = temMeio() ? {} : { min: .4, max: .62 };   // sem a 0,5x o zoom é só digital: não fecha tanto
   // o classificador olha a cena em pedaços: é ele que sabe onde está a ponte, o café, a igreja
   const vistos = [], cats = [], LIMITE = window.MP_LIMITE || 3500; let ini = performance.now();   // celular lento: para no tempo e usa o que já viu
+  const classifica = t => cls.classify(t).classifications[0].categories.map(k => ({ en: (k.categoryName || '').split(',')[0].trim(), score: k.score }));
   const olhaPedacos = async ps => {
     let t1 = performance.now();
     for (const p of ps) {
       if (!cls || performance.now() - ini > LIMITE) break;
       t.width = t.height = 240; tx.drawImage(cena, p.x0 * W, p.y0 * h, (p.x1 - p.x0) * W, (p.y1 - p.y0) * h, 0, 0, 240, 240);
-      try { cats.push(cls.classify(t).classifications[0].categories.map(k => ({ en: (k.categoryName || '').split(',')[0].trim(), score: k.score }))); vistos.push({ ...p }); } catch (e) { console.error(e); cls = null; }
+      try { cats.push(classifica(t)); vistos.push({ ...p }); } catch (e) { console.error(e); cls = null; }
       if (performance.now() - t1 > 40) { await espera(0); if (eu !== A.vez) return false; t1 = performance.now(); }
     }
     resume(cats).forEach((r, i) => Object.assign(vistos[i], r)); return true;
@@ -204,7 +205,15 @@ async function procura() {
   const perto = op.filter(q => q.sem > .18).slice(0, 2).flatMap(q => [[0, 0, 1], [.06, 0, 1], [-.06, 0, 1], [0, .06, 1], [0, -.06, 1], [0, 0, .84], [0, 0, 1.18]].map(([dx, dy, k]) => { const f = clamp(q.f * k, lim.min || .24, lim.max || .5), x = clamp((q.x0 + q.x1) / 2 + dx - f / 2, 0, 1 - f), y = clamp((q.y0 + q.y1) / 2 + dy - f / 2, 0, 1 - f); return { x0: x, y0: y, x1: x + f, y1: y + f }; }));
   ini = performance.now() - 2000;
   if (perto.length) { if (!await olhaPedacos(perto)) return; op = achaFotos(m, bons, { ...lim, vistos }); }
-  for (const q of op) q.nome = nomeia(q, vistos) || (q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null);
+  const pets = new Map(), pet = o => {                           // olha o bicho de perto antes de dizer o que é
+    if (!pets.has(o)) {
+      let cs = []; const l = Math.max((o.x1 - o.x0) * W, (o.y1 - o.y0) * h) * 1.12, x = (o.x0 + o.x1) / 2 * W - l / 2, y = (o.y0 + o.y1) / 2 * h - l / 2;
+      if (cls) try { for (const k of [1, .8]) { t.width = t.height = 240; tx.drawImage(cena, x + l * (1 - k) / 2, y + l * (1 - k) / 2, l * k, l * k, 0, 0, 240, 240); cs = cs.concat(classifica(t)); } } catch (e) { console.error(e); }
+      pets.set(o, bicho(cs, o));
+    }
+    return pets.get(o);
+  };
+  for (const q of op) q.nome = q.quem && /^(cat|dog)$/.test(q.quem.nome) ? pet(q.quem) : nomeia(q, vistos) || (q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null);
   if (window.DEPURA) console.log('achados vi ' + vistos.length + ' ' + vistos.filter(v => v.bom && v.bom.certeza > .25).map(v => `${v.bom.nome} ${v.bom.certeza.toFixed(2)} @${v.x0.toFixed(2)},${v.y0.toFixed(2)},${(v.x1 - v.x0).toFixed(2)}`).join(' | '));
   if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
@@ -373,7 +382,7 @@ function desenha(agora) {
     const t = (agora - A.ini) / 1000, s = .3 + .07 * Math.sin(t * 2.3), x = .5 + .27 * Math.sin(t * 1.7), y = .45 + .2 * Math.sin(t * 2.6 + 1); c.strokeStyle = 'rgba(255,255,255,.9)';
     cantos(c, (x - s / 2) * w, (y - s / 2) * h, (x + s / 2) * w, (y + s / 2) * h, 20 * d, 2.5 * d);
   } else if ((A.fase === 'mira' || A.fase === 'zoom') && A.R) {
-    const p = A.fase === 'zoom' ? { cx: .5, cy: .5, w: Math.min(1, A.des?.w * cam.dig / (A.dig0 || 1) || 1), h: 0 } : { ...A.p }; if (A.fase === 'mira') A.dig0 = cam.dig; else p.h = p.w;
+    const p = A.fase === 'zoom' ? { cx: .5, cy: .5, w: A.zw = Math.max(A.zw || 0, Math.min(1, A.des?.w * cam.dig / (A.dig0 || 1) || 1)), h: 0 } : { ...A.p }; if (A.fase === 'mira') { A.dig0 = cam.dig; A.zw = 0; } else p.h = p.w;
     const s = A.des ||= { ...p }; if (A.fase === 'mira') for (const k of ['cx', 'cy', 'w', 'h']) s[k] += (p[k] - s[k]) * .6;
     const q = A.fase === 'zoom' ? p : s, x0 = (q.cx - q.w / 2) * w, x1 = (q.cx + q.w / 2) * w, y0 = (q.cy - q.h / 2) * h, y1 = (q.cy + q.h / 2) * h, perto = Math.hypot(q.cx - .5, q.cy - .5) < .07;
     c.fillStyle = 'rgba(0,0,0,.34)'; c.beginPath(); c.rect(0, 0, w, h); c.roundRect(x0, y0, x1 - x0, y1 - y0, 10 * d); c.fill('evenodd');
@@ -420,9 +429,12 @@ function parecido(a, b) { let sa = 0, sb = 0, aa = 0, bb = 0, ab = 0; const n = 
 async function fotoInteira(ref) {                               // foto de verdade do sensor, se o navegador der; confere se é a mesma cena
   if (!window.ImageCapture || S.frente) return null;
   try {
-    const b = await Promise.race([new ImageCapture(cam.track).takePhoto(), espera(2500)]); if (!b) return null;
+    // sem tamanho pedido o Safari escolhe a menor foto: pede a maior e, se ele recusar, aceita a que vier
+    const ic = new ImageCapture(cam.track), foto = async () => { try { return await ic.takePhoto({ imageWidth: 8064, imageHeight: 6048 }); } catch { return await ic.takePhoto(); } };
+    const b = await Promise.race([foto(), espera(4000)]); if (!b) return null;
     const m = await createImageBitmap(b), vw = video.videoWidth, vh = video.videoHeight;
-    if (m.width < vw * 1.15 || Math.abs(m.width / m.height - vw / vh) > .03) return null;
+    // mesmo do tamanho do vídeo a foto é melhor: passa pelo tratamento de foto do iPhone, o quadro de vídeo não
+    if (m.width < vw * .98 || Math.abs(m.width / m.height - vw / vh) > .03) return null;
     const c = document.createElement('canvas'); c.width = 48; c.height = 64; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(m, 0, 0, 48, 64);
     return parecido(cinza(x.getImageData(0, 0, 48, 64).data, 3072), ref) > .86 ? m : null;
   } catch (e) { console.warn(e); return null; }
@@ -437,7 +449,7 @@ async function tira(abreEditor = true) {
     const m = await fotoInteira(ref);
     if (m) { const k = m.width / r.vw; c.width = Math.round(r.w * k); c.height = Math.round(r.h * k); c.getContext('2d').drawImage(m, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height); m.close?.(); }
     const n = A.q?.nome?.nome;
-    await editor.guarda(c, { modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), construcao: CONSTRUCAO.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
+    await editor.guarda(c, { fonte: m ? 'foto do sensor' : 'quadro do vídeo', modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), construcao: CONSTRUCAO.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
     if (abreEditor) await editor.abre();
   } finally { tirando = false; }
 }

@@ -1,5 +1,5 @@
 // Sugestão de filme e de edição, a partir dos pixels e do que o coach sabe da cena.
-import { ZERO } from './motor.js';
+import { ZERO, FILMES } from './motor.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function medeCor(d) {
@@ -13,7 +13,7 @@ export function medeCor(d) {
   }
   const pct = q => { let a = 0; for (let i = 0; i < 256; i++) if ((a += hist[i]) >= q * n) return i; return 255; };
   m = m || 1; r /= m; g /= m; b /= m;
-  return { p2: pct(.02), p10: pct(.1), p50: pct(.5), p98: pct(.98), alto: hist.slice(249).reduce((s, v) => s + v, 0) / n, desvio: (r - b) / Math.max(1, (r + g + b) / 3), sat: sat / n, verde: verde / n, azul: azul / n, quente: quente / n };
+  return { hist: Array.from(hist, v => v / n), p2: pct(.02), p10: pct(.1), p50: pct(.5), p98: pct(.98), alto: hist.slice(249).reduce((s, v) => s + v, 0) / n, desvio: (r - b) / Math.max(1, (r + g + b) / 3), sat: sat / n, verde: verde / n, azul: azul / n, quente: quente / n };
 }
 
 // modo: 0 pessoa, 1 objeto, 2 ambiente
@@ -29,6 +29,13 @@ export function sugereFilme(c, { modo = 2, comida = false, construcao = false } 
   return c.p98 - c.p2 > 190 ? { id: 'cinema', por: 'contraste de luz forte' } : { id: 'rolo', por: 'dá textura sem pesar' };
 }
 
+const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// o que acontece com um cinza de brilho l depois do filme e dos ajustes (mesma conta do motor)
+function tom(l, f, ed) {
+  const g = 2 ** Math.abs(ed.luz / 100); l = ed.luz > 0 ? 1 - (1 - l) ** g : l ** g;
+  l *= 1 + ed.somb / 100 * .9 * (1 - suave(0, .55, l)); l += ed.real / 100 * .28 * suave(.55, 1, l); l = (l - .5) * f.con * (1 + ed.con / 100 * .4) + .5;
+  l += (f.som[0] * .3 + f.som[1] * .59 + f.som[2] * .11) * (1 - suave(0, .55, l)); return f.lava + l * (1 - f.lava);
+}
 export function sugereEdicao(c, { modo = 2, rosto = null, roll = null, filme = null } = {}) {
   const ed = { ...ZERO }, feito = [];
   const noite = c.p50 < 45 && c.p98 > 170;                       // noite com luzes: não é pra virar dia
@@ -43,7 +50,7 @@ export function sugereEdicao(c, { modo = 2, rosto = null, roll = null, filme = n
   if (ed.luz) feito.push(ed.luz > 0 ? 'mais luz' : 'menos luz');
   if (c.p10 < 26 && !noite) { ed.somb = Math.round(clamp((30 - c.p10) * 1.7, 10, 45)); feito.push('sombras abertas'); }
   if (c.alto > .02) { ed.real = -Math.round(clamp(15 + c.alto * 160, 15, 50)); feito.push('claros mais suaves'); }
-  ed.clar = modo === 0 ? 10 : 42; ed.nit = modo === 0 ? 18 : 40; feito.push('mais definição');
+  ed.clar = modo === 0 ? 10 : 32; ed.nit = modo === 0 ? 12 : 20;     // a foto já vem afiada do iPhone: exagerar serrilha pelo e folha feito.push('mais definição');
   const faixa = c.p98 - c.p2;
   if (faixa < 165) { ed.con = Math.round(clamp((165 - faixa) * .5, 6, 40)); feito.push('mais contraste'); }
   // luz amarela de lâmpada em cena sem outra cor, ou azulado de sombra. Pôr do sol e comida ficam como estão.
@@ -51,6 +58,10 @@ export function sugereEdicao(c, { modo = 2, rosto = null, roll = null, filme = n
   else if (c.desvio < -.16 && c.azul < .55) { ed.temp = Math.round(clamp((-c.desvio - .08) * 70, 6, 28)); feito.push('esquentei a cor'); }
   if (c.sat < .24 && c.sat > .07) { ed.sat = modo === 0 ? 8 : 12; feito.push('cor mais viva'); }
   else if (c.sat > .62) { ed.sat = -14; feito.push('cor mais calma'); }
+  // bicho preto, roupa preta: se a edição fechar os pretos, abre as sombras até o detalhe voltar
+  const fi = FILMES.find(x => x.id === filme) || FILMES[0], some = () => c.hist.reduce((s, v, i) => s + (i > 9 && tom(i / 255, fi, ed) < .04 ? v : 0), 0); let abriu = false;
+  while (some() > .004 && ed.somb < 64) { ed.somb += 8; abriu = true; }
+  if (abriu && !feito.includes('sombras abertas')) feito.unshift('sombras abertas');
   if (roll != null && Math.abs(roll) > .6 && Math.abs(roll) < 9) { ed.gira = Math.round(-roll * 10) / 10; feito.push(`endireitei ${Math.abs(ed.gira).toFixed(1).replace('.', ',')}°`); }
   return { ed, feito };
 }
