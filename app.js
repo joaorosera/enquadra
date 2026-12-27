@@ -209,11 +209,11 @@ async function procura() {
   if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
   // ideia vazia (parede, chão) não é ideia
-  op = op.filter(q => q.sem > .2 || q.quem || (q.inter > .25 && q.det > .2));
-  A.op = op.filter((q, i) => i === 0 || q.nota > Math.max(.3, op[0].nota - .3)).slice(0, 3); A.i = 0; ideias(cena, W, h);
+  op = op.filter(q => q.nota > .18 && (q.vivo > 8.5 || q.quem || q.sem > .65 || (q.sem > .2 && q.vivo > 7.5)));
+  A.op = op.filter((q, i) => i === 0 || q.nota > op[0].nota - .3).slice(0, 3); A.i = 0; ideias(cena, W, h);
   const falta = 900 - (performance.now() - A.ini); if (falta > 0) await espera(falta);
   if (eu !== A.vez) return;
-  if (!A.op.length || A.op[0].nota < .3) { para(); frase('Aqui não tem foto boa. Mostra mais do lugar ou chega perto de algo', 'viva'); return; }
+  if (!A.op.length) { para(); frase('Aqui não tem foto boa. Mostra mais do lugar ou chega perto de algo', 'viva'); return; }
   mira(A.op[0]);
 }
 // até 3 fotos diferentes da mesma cena, pra escolher
@@ -258,11 +258,12 @@ async function segue() {
     }
   } else if (A.fase === 'pronto') {
     const torto = roll != null && Math.abs(roll) > 2.5 && Math.abs(roll) < 30;
-    A.ok = longe < .09 && !torto;
+    const cego = A.R.perdido > (dir ? 90 : 20);                  // sem textura pra conferir: não promete que tá certo
+    A.ok = longe < .09 && !torto && !cego;
     A.firme = A.ok ? (A.firme || performance.now()) : 0;
     if (S.auto && A.ok && !A.jaTirou && !contando && performance.now() - A.firme > 1100) { A.jaTirou = true; tira(); return; }
     if (longe >= .09) frase(Math.abs(ex) > Math.abs(ey) ? `Volta um pouco pra ${ex > 0 ? 'direita' : 'esquerda'}` : `Volta um pouco pra ${ey > 0 ? 'baixo' : 'cima'}`, 'viva');
-    else frase(torto ? 'Endireita o celular e tira' : 'Pronto, pode tirar', torto ? 'viva' : 'boa');
+    else frase(torto ? 'Endireita o celular e tira' : cego ? 'Perdi a referência, confere na tela e tira' : 'Pronto, pode tirar', torto || cego ? 'viva' : 'boa');
     $('disparo').classList.toggle('ok', A.ok);
   }
 }

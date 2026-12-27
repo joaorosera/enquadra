@@ -118,7 +118,9 @@ export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quan
     // saber o que é vale mais que contraste: um relógio reconhecido ganha de um canto chamativo sem assunto
     // na beirada da cena o assunto quase sempre tá cortado
     const corta = (x0 <= 1 || x1 >= W - 1 ? 1 : 0) + (y0 <= 1 || y1 >= H - 1 ? 1 : 0), tema = Math.max(sem, assunto * .75) * (1 - .3 * corta), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau - .07 * corta;
-    lista.push({ visto, sem, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
+    // textura de verdade, descontada a luz: parede e chão lisos ficam bem abaixo de qualquer cena
+    const vivo = B(x0, y0, x1, y1) / A * 120 / (lum + 20);
+    lista.push({ visto, sem, vivo, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
   };
   for (let f = min; f <= max + 1e-6; f += (max - min) / 4) { const p = Math.max(2, Math.round(W * .03)); for (let y = 0; y <= H * (1 - f); y += p) for (let x = 0; x <= W * (1 - f); x += p) avalia(x, y, f); }
   // quadros montados em volta de cada assunto conhecido, com ele no centro ou nos terços

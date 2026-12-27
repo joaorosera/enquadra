@@ -112,7 +112,7 @@ export function criaRastro(g, W, H, f = W / 2) {
       // de onde pode ter vindo o movimento: giroscópio, imagem inteira ou o mesmo embalo de antes. Vale o que mais cantos confirmam.
       const gr = geral(ant.m, m, dx, dy), tentativas = [[dx, dy], gr, embalo].filter(Boolean); let c = null, F = null;
       tentativas.forEach(([x, y], i) => { if (c && c.n > ant.p.length * .6 || i && tentativas.slice(0, i).some(t => Math.hypot(t[0] - x, t[1] - y) < 2.5)) return; const G = eixo([-y / f, x / f, 0]), ps = pares(ant.p, G, h, 5), k = consenso(ps, 1.4 / f, Math.max(6, ps.vistos * .3)); if (k && (!c || k.n > c.n)) { c = k; F = vezes(rot(k.w), G); } });
-      if (!F) { const [x, y] = temGiro ? [dx, dy] : embalo || gr || [0, 0]; F = eixo([-y / f, x / f, 0]); } R = vezes(F, R); { const [u, v] = projeta(F, mx, my); embalo = [u - mx, v - my]; }
+      if (!F) { const [x, y] = temGiro ? [dx, dy] : (embalo || gr || [0, 0]).map(v => v * .6); F = eixo([-y / f, x / f, 0]); } R = vezes(F, R); { const [u, v] = projeta(F, mx, my); embalo = [u - mx, v - my]; }
       let ok = !!c, ref = false, bateu = false;
       const perto = chaves.map((k, i) => ({ k, i, K: vezes(R, volta(k.R)) })).filter(o => o.K[8] > .87 && Math.abs(o.K[3]) < .25).sort((a, b) => (b.i === 0) - (a.i === 0) || b.K[8] - a.K[8]).slice(0, 3);
       for (const { k, K } of perto) { ref = true; if (encaixa(k, K, h, c ? 4 : 7)) { ok = bateu = true; break; } }   // tira o erro que vai somando
