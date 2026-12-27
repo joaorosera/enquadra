@@ -116,7 +116,8 @@ export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quan
     const re = Re(x0, y0, x1, y1) / A, reta = clamp(re / .16) * clamp(re / (tR * 1.5 + 1e-3)), mato = Math.max(0, Ve(x0, y0, x1, y1) / A - .25) * clamp((.85 - tV) / .3), vazio = Math.max(0, Ce(x0, y0, x1, y1) / A - .3);
     const base = .2 * inter + .08 * det + .14 * lugar + .12 * limpa + .14 * luz + (vistos.length ? .1 : .3) * reta + .3 * Math.min(1, assunto) - .3 * mato - .2 * vazio - .75 * ruim - (y1 > H * .95 ? .08 : 0) - Math.abs(f - .3) * .35 + (alvo ? .02 : 0);
     // saber o que é vale mais que contraste: um relógio reconhecido ganha de um canto chamativo sem assunto
-    const tema = Math.max(sem, assunto * .75), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau;
+    // na beirada da cena o assunto quase sempre tá cortado
+    const corta = (x0 <= 1 || x1 >= W - 1 ? 1 : 0) + (y0 <= 1 || y1 >= H - 1 ? 1 : 0), tema = Math.max(sem, assunto * .75) * (1 - .3 * corta), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau - .07 * corta;
     lista.push({ visto, sem, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
   };
   for (let f = min; f <= max + 1e-6; f += (max - min) / 4) { const p = Math.max(2, Math.round(W * .03)); for (let y = 0; y <= H * (1 - f); y += p) for (let x = 0; x <= W * (1 - f); x += p) avalia(x, y, f); }

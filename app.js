@@ -159,7 +159,7 @@ function fase(f) {
   $('disparo').classList.toggle('ok', f === 'pronto');
   if (f === 'parado' && !S.poses) frase('Aponta pra cena e toca no botão verde');
 }
-function para() { A.vez++; A.R = null; A.q = null; fase('parado'); }
+function para() { A.vez++; A.R = A.q = A.marca = A.p = null; fase('parado'); }
 
 async function procura() {
   const eu = ++A.vez; if (S.poses) alternaPoses(); fase('busca'); A.ini = performance.now(); frase('Procurando a foto…', 'viva');
@@ -169,7 +169,7 @@ async function procura() {
   const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(9000)]); let cls = temNome;
   fim = true; clearTimeout(lento); if (eu !== A.vez) return;
   // foto da cena: tudo abaixo olha pra este mesmo instante
-  const a = asp(), W = 1100, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); const g0 = olha(), d0 = dir;
+  const a = asp(), W = 1100, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); A.dirAnt = dir; A.marca = null; A.R = novoRastro(olha());     // já segue a cena enquanto procura: o celular não fica parado
   await espera(30);
   const dets = []; const t = document.createElement('canvas'), tx = t.getContext('2d', { willReadFrequently: true });
   if (det) for (const [x, y, l] of [[0, 0, 1], [0, 0, .56], [.44, 0, .56], [0, .3, .56], [.44, .3, .56], [.22, .2, .4]]) {   // a cena inteira e pedaços, pra pegar coisa pequena
@@ -208,10 +208,12 @@ async function procura() {
   if (window.DEPURA) console.log('achados vi ' + vistos.length + ' ' + vistos.filter(v => v.bom && v.bom.certeza > .25).map(v => `${v.bom.nome} ${v.bom.certeza.toFixed(2)} @${v.x0.toFixed(2)},${v.y0.toFixed(2)},${(v.x1 - v.x0).toFixed(2)}`).join(' | '));
   if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
-  A.op = op.filter((q, i) => i === 0 || q.nota > op[0].nota - .3).slice(0, 3); A.i = 0; A.g0 = g0; A.d0 = d0; ideias(cena, W, h);
+  // ideia vazia (parede, chão) não é ideia
+  op = op.filter(q => q.sem > .2 || q.quem || (q.inter > .25 && q.det > .2));
+  A.op = op.filter((q, i) => i === 0 || q.nota > Math.max(.3, op[0].nota - .3)).slice(0, 3); A.i = 0; ideias(cena, W, h);
   const falta = 900 - (performance.now() - A.ini); if (falta > 0) await espera(falta);
   if (eu !== A.vez) return;
-  if (!A.op.length || A.op[0].nota < .18) { fase('parado'); frase('Não achei nada forte aqui. Muda o ângulo e tenta de novo', 'viva'); return; }
+  if (!A.op.length || A.op[0].nota < .3) { para(); frase('Aqui não tem foto boa. Mostra mais do lugar ou chega perto de algo', 'viva'); return; }
   mira(A.op[0]);
 }
 // até 3 fotos diferentes da mesma cena, pra escolher
@@ -224,9 +226,7 @@ function ideias(cena, W, h) {
 }
 function mira(q) {
   A.jaTirou = false; A.firme = 0; [...$('ideias').children].forEach((b, i) => b.setAttribute('aria-pressed', i === A.i));
-  A.q = q; A.R = criaRastro(A.g0, RW, H(), q); A.dirAnt = A.d0; A.bom = 0; A.des = null; fase('mira');
-  for (let k = 0; k < 2; k++) passo();                          // alcança o que o celular andou durante a busca
-  frase(dicaDe(q), 'viva');
+  A.q = A.marca = q; A.R.mira(q); A.p = A.R.caixa(q); A.bom = 0; A.des = null; fase('mira'); frase(dicaDe(q), 'viva');
 }
 function dicaDe(q) {
   const n = q.nome, o = n ? `${n.art} ${n.nome}` : 'esse canto', ox = q.quem ? ((q.quem.x0 + q.quem.x1) / 2 - q.x0) / q.f : q.cx;
@@ -235,23 +235,22 @@ function dicaDe(q) {
   if (n) return ox < .42 ? `Deixa ${o} à esquerda e ignora o resto` : ox > .58 ? `Deixa ${o} à direita e ignora o resto` : `Centraliza ${o} e ignora o resto`;
   return q.reta > .8 ? 'Usa as linhas e fecha o quadro' : q.det > .75 ? 'Isola os detalhes e ignora o resto' : 'Fecha nesse canto e limpa a cena';
 }
+const focal = () => 26 * F() / (25.96 * Math.min(1, asp() / .75));   // distância focal em larguras de tela, pela lente em uso
+const novoRastro = g => criaRastro(g, RW, H(), focal() * RW);
 function passo() {
-  let dx = 0, dy = 0;
-  if (dir && A.dirAnt) {                                        // graus viram fração do quadro pela lente em uso
-    const f = 26 * F(), lx = 25.96 * Math.min(1, asp() / .75), ly = lx / asp();
-    dx = -Math.tan(clamp(volta(dir.giro - A.dirAnt.giro) * Math.cos(dir.alt * RAD), -35, 35) * RAD) * f / lx; dy = Math.tan(clamp(dir.alt - A.dirAnt.alt, -35, 35) * RAD) * f / ly;
-  }
-  A.dirAnt = dir; return A.R.passo(olha(), dx, dy);
+  let dx = null, dy = null;
+  if (dir && A.dirAnt) { const f = focal(); dx = -Math.tan(clamp(volta(dir.giro - A.dirAnt.giro) * Math.cos(dir.alt * RAD), -35, 35) * RAD) * f; dy = Math.tan(clamp(dir.alt - A.dirAnt.alt, -35, 35) * RAD) * f * asp(); }
+  A.dirAnt = dir; A.R.passo(olha(), dx, dy); return A.p = A.R.caixa(A.marca || { x0: .3, x1: .7, y0: .3, y1: .7 });
 }
 async function segue() {
   const p = passo(), ex = p.cx - .5, ey = p.cy - .5, longe = Math.hypot(ex, ey);
-  if (A.R.perdido > 90) { para(); frase('Perdi o ponto. Toca no botão de novo', 'viva'); return; }
+  if (A.R.perdido > 150) { para(); frase('Perdi o ponto. Toca no botão de novo', 'viva'); return; }
   if (A.fase === 'mira') {
     A.bom = Math.abs(ex) < .05 && Math.abs(ey) < .05 && A.R.perdido < 3 ? A.bom + 1 : 0;
-    if (A.R.perdido > 12) frase('Volta devagar pro ponto', 'viva'); else frase(dicaDe(A.q), 'viva');
+    if (A.R.perdido > 15) frase('Mais devagar, volta pro ponto', 'viva'); else if (Math.abs(ex) > .55 || Math.abs(ey) > .55) frase(Math.abs(ex) > Math.abs(ey) ? `Vira pra ${ex > 0 ? 'direita' : 'esquerda'}` : `Inclina pra ${ey > 0 ? 'baixo' : 'cima'}`, 'viva'); else frase(dicaDe(A.q), 'viva');
     if (A.bom > 3) {
-      const eu = A.vez; fase('zoom'); await zoom(F() / p.w); if (eu !== A.vez) return;
-      await espera(60); A.R = criaRastro(olha(), RW, H(), { x0: .16, x1: .84, y0: .16, y1: .84 }); A.dirAnt = dir; A.des = null; fase('pronto');
+      const eu = A.vez; fase('zoom'); await zoom(Math.min(F() / p.w, 3)); if (eu !== A.vez) return;
+      await espera(60); A.marca = { x0: .16, x1: .84, y0: .16, y1: .84 }; A.R = novoRastro(olha()); A.R.mira(A.marca); A.p = A.R.caixa(A.marca); A.dirAnt = dir; A.des = null; fase('pronto');
     }
   } else if (A.fase === 'pronto') {
     const torto = roll != null && Math.abs(roll) > 2.5 && Math.abs(roll) < 30;
@@ -369,8 +368,8 @@ function desenha(agora) {
     const t = (agora - A.ini) / 1000, s = .3 + .07 * Math.sin(t * 2.3), x = .5 + .27 * Math.sin(t * 1.7), y = .45 + .2 * Math.sin(t * 2.6 + 1); c.strokeStyle = 'rgba(255,255,255,.9)';
     cantos(c, (x - s / 2) * w, (y - s / 2) * h, (x + s / 2) * w, (y + s / 2) * h, 20 * d, 2.5 * d);
   } else if ((A.fase === 'mira' || A.fase === 'zoom') && A.R) {
-    const p = A.fase === 'zoom' ? { cx: .5, cy: .5, w: Math.min(1, A.des?.w * cam.dig / (A.dig0 || 1) || 1), h: 0 } : A.R.p; if (A.fase === 'mira') A.dig0 = cam.dig; else p.h = p.w;
-    const s = A.des ||= { ...p }; if (A.fase === 'mira') for (const k of ['cx', 'cy', 'w', 'h']) s[k] += (p[k] - s[k]) * .35;
+    const p = A.fase === 'zoom' ? { cx: .5, cy: .5, w: Math.min(1, A.des?.w * cam.dig / (A.dig0 || 1) || 1), h: 0 } : { ...A.p }; if (A.fase === 'mira') A.dig0 = cam.dig; else p.h = p.w;
+    const s = A.des ||= { ...p }; if (A.fase === 'mira') for (const k of ['cx', 'cy', 'w', 'h']) s[k] += (p[k] - s[k]) * .6;
     const q = A.fase === 'zoom' ? p : s, x0 = (q.cx - q.w / 2) * w, x1 = (q.cx + q.w / 2) * w, y0 = (q.cy - q.h / 2) * h, y1 = (q.cy + q.h / 2) * h, perto = Math.hypot(q.cx - .5, q.cy - .5) < .07;
     c.fillStyle = 'rgba(0,0,0,.34)'; c.beginPath(); c.rect(0, 0, w, h); c.roundRect(x0, y0, x1 - x0, y1 - y0, 10 * d); c.fill('evenodd');
     c.strokeStyle = COR; cantos(c, x0, y0, x1, y1, 22 * d, 3.5 * d);
@@ -383,7 +382,7 @@ function desenha(agora) {
       et.hidden = false; const bw = et.offsetWidth, bx = clamp(q.cx * w / d - bw / 2, 6, w / d - bw - 6), abaixo = y1 / d + 10; et.style.transform = `translate(${bx}px,${clamp(abaixo > h / d - 96 ? y0 / d - 44 : abaixo, 6, h / d - 96)}px)`;
     } else et.hidden = true;
   } else if (A.fase === 'pronto' && A.R) {
-    const p = A.R.p, s = A.des ||= { cx: .5, cy: .5 }; s.cx += (p.cx - s.cx) * .4; s.cy += (p.cy - s.cy) * .4;
+    const p = A.p, s = A.des ||= { cx: .5, cy: .5 }; s.cx += (p.cx - s.cx) * .4; s.cy += (p.cy - s.cy) * .4;
     c.strokeStyle = A.ok ? COR : '#fff'; c.lineWidth = 2.5 * d; c.beginPath(); c.arc(mx, my, 12 * d, 0, 7); c.stroke(); c.fillStyle = COR; c.beginPath(); c.arc(s.cx * w, s.cy * h, 4.5 * d, 0, 7); c.fill();
     if (A.ok) cantos(c, 5 * d, 5 * d, w - 5 * d, h - 5 * d, 26 * d, 4 * d);
     $('etNome').textContent = nomeDe(A.q); $('etEstado').textContent = A.ok ? 'pronto' : 'ajusta'; et.hidden = false; et.style.transform = `translate(${w / d / 2 - et.offsetWidth / 2}px,14px)`;
@@ -403,7 +402,7 @@ function quadro(agora) {
     pinta();
     if (agora - ult > Math.max(S.poses ? 70 : 34, custo * 1.6) && !ocupado) {
       const t = performance.now(); ult = agora;
-      try { if (S.poses) coachPose(agora); else if ((A.fase === 'mira' || A.fase === 'pronto') && !zoomando) segue(); } catch (e) { console.error(e); }
+      try { if (S.poses) coachPose(agora); else if (zoomando || !A.R) ; else if (A.fase === 'busca') passo(); else if (A.fase === 'mira' || A.fase === 'pronto') segue(); } catch (e) { console.error(e); }
       custo = custo * .8 + (performance.now() - t) * .2;
     }
   }

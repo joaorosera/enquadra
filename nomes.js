@@ -27,11 +27,13 @@ const PONTE = new Set(['viaduct', 'suspension bridge', 'steel arch bridge', 'bri
 // cats de cada pedaço -> soma por nome em português; "pier" vira ponte quando a cena tem ponte
 export function resume(lista) {
   const temPonte = lista.reduce((s, cs) => s + cs.reduce((a, c) => a + (PONTE.has(c.en) ? c.score : 0), 0), 0) > .3;
+  // persiana e corrimão são só listras paralelas: num lugar cheio de janela, 'escada' quase sempre é persiana
+  const total = nome => lista.reduce((s, cs) => s + cs.reduce((a, c) => a + (!EVITA.has(c.en) && traduz(IMAGENET, c.en)?.nome === nome ? c.score : 0), 0), 0), persiana = total('janela') > total('escada');
   return lista.map(cs => {
     const soma = {}; let mau = 0;
     for (const { en, score } of cs) {
       if (EVITA.has(en)) { mau += score; continue; }
-      const t = temPonte && en === 'pier' ? { nome: 'ponte', art: 'a' } : traduz(IMAGENET, en); if (!t) continue;
+      const t = temPonte && en === 'pier' ? { nome: 'ponte', art: 'a' } : traduz(IMAGENET, en); if (!t || (persiana && t.nome === 'escada')) continue;
       (soma[t.nome] ||= { ...t, certeza: 0, peso: FRACOS[t.nome] ?? 1 }).certeza += score;
     }
     const b = Object.values(soma).sort((p, q) => q.certeza * q.peso - p.certeza * p.peso)[0];
