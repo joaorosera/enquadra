@@ -201,7 +201,7 @@ struct Opcoes: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Opções").font(.title2.bold()).padding(.bottom, 10)
             linha("Tirar sozinho quando alinhar", "Segura a mira e ele dispara", $c.tiraSozinho)
-            linha("Guardar a foto inteira também", "48 MP completos, sem recorte nem filme", $c.guardaInteira)
+            linha("Sempre salvar em 48 MP", "Com zoom, a foto inteira vai junto do recorte", $c.guardaInteira)
             linha("Grade", nil, $c.grade)
             linha("Nível", nil, $c.nivel)
             Spacer(minLength: 0)

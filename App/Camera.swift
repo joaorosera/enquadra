@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import CoreImage
 import CoreMotion
 import UIKit
@@ -137,19 +138,39 @@ class Camera: NSObject {
 
     /// Fotografa. Com `inteira`, a principal volta pra 1x só no clique e entrega os 48 MP completos; quem recorta é o app.
     /// Devolve a foto e quanto dela estava na tela (1 = tudo).
+    /// Se o iOS devolver 12 MP no lugar dos 48 pedidos, refaz uma vez sem a saída de vídeo, que é o que às vezes derruba a resolução.
     func tira(inteira: Bool, exposta: @escaping () -> Void, _ fim: @escaping (Data?, Double) -> Void) {
         fila.async { [self] in
+            if semVideo == .ligado { tiraVideo() }
             guard sessao.isRunning, let ap = aparelho, saidaFoto.connection(with: .video)?.isActive == true else { DispatchQueue.main.async { exposta(); fim(nil, 1) }; return }
             let z = ap.videoZoomFactor, abre = inteira && !frente && um == 1 && z > 1.02
             if abre, (try? ap.lockForConfiguration()) != nil { ap.videoZoomFactor = 1; ap.unlockForConfiguration(); Thread.sleep(forTimeInterval: 0.12) }
             let s = ajusteFoto()
             let volta = { [weak self] in _ = self?.fila.async { if abre, let a = self?.aparelho, a === ap, (try? a.lockForConfiguration()) != nil { a.videoZoomFactor = z; a.unlockForConfiguration() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { exposta() } }
             let e = Entrega(volta) { [weak self] d in
-                DispatchQueue.main.async { fim(d, abre ? 1 / Double(z) : 1) }
-                self?.fila.async { self?.entregas[s.uniqueID] = nil }
+                self?.fila.async {
+                    guard let c = self else { return }
+                    c.entregas[s.uniqueID] = nil; let pediu = s.maxPhotoDimensions.width > 8000, veio = d.map(Camera.pixels) ?? 0
+                    if pediu, veio > 0, veio < 40_000_000, c.semVideo == .nunca { c.semVideo = .ligado; c.tira(inteira: inteira, exposta: {}, fim); return }
+                    if c.semVideo == .ligado { c.poeVideo(); if veio < 40_000_000 { c.semVideo = .inutil } }   // não era isso (pouca luz, por exemplo): não insiste
+                    DispatchQueue.main.async { fim(d, abre ? 1 / Double(z) : 1) }
+                }
             }
             entregas[s.uniqueID] = e; saidaFoto.capturePhoto(with: s, delegate: e)
         }
+    }
+    private enum SemVideo { case nunca, ligado, inutil }
+    private var semVideo = SemVideo.nunca
+    private func tiraVideo() { sessao.beginConfiguration(); sessao.removeOutput(saidaVideo); sessao.commitConfiguration(); if let a = aparelho { maiorFoto(a) }; Thread.sleep(forTimeInterval: 0.2) }
+    private func poeVideo() {
+        guard !sessao.outputs.contains(saidaVideo) else { return }
+        sessao.beginConfiguration(); if sessao.canAddOutput(saidaVideo) { sessao.addOutput(saidaVideo) }
+        if let c = saidaVideo.connection(with: .video) { if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }; if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = frente } }
+        sessao.commitConfiguration(); if let a = aparelho { maiorFoto(a) }
+    }
+    private static func pixels(_ d: Data) -> Int {
+        guard let f = CGImageSourceCreateWithData(d as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(f, 0, nil) as? [CFString: Any] else { return 0 }
+        return ((p[kCGImagePropertyPixelWidth] as? Int) ?? 0) * ((p[kCGImagePropertyPixelHeight] as? Int) ?? 0)
     }
     private final class Entrega: NSObject, AVCapturePhotoCaptureDelegate {
         let fim: (Data?) -> Void, exposta: () -> Void; init(_ e: @escaping () -> Void, _ f: @escaping (Data?) -> Void) { exposta = e; fim = f }

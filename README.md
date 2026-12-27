@@ -2,6 +2,16 @@
 
 Câmera pra iPhone que acha a foto dentro da cena, guia a mira até ela, dá o zoom e sugere filme e ajustes. Tudo roda no aparelho.
 
+## Instalar só com o iPhone (de graça, iOS 27, conta Apple brasileira)
+
+1. No Safari, abre [altstore.io/download](https://altstore.io/download) e instala a AltStore PAL. Libera em Ajustes quando pedir.
+2. Dentro dela, baixa a **AltStore Classic**. Liga o Modo de Desenvolvedor em Ajustes > Privacidade e Segurança.
+3. Instala o **LocalDevVPN** pela App Store.
+4. Na AltStore Classic: Settings > **Set up Remote AltServer** e segue o guia. Entra com o Apple ID.
+5. Com Wi-Fi e LocalDevVPN ligados, baixa o `Enquadra.ipa` em [Releases](https://github.com/joaorosera/enquadra/releases/tag/ipa) e abre em My Apps > **+**.
+
+O app vale 7 dias. Pra renovar: My Apps > Refresh All, com Wi-Fi e LocalDevVPN ligados.
+
 ## Instalar no iPhone (de graça, pelo Windows)
 
 1. Baixa o `Enquadra.ipa` em [Releases](https://github.com/joaorosera/enquadra/releases/tag/ipa).

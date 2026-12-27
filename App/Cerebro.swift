@@ -118,6 +118,7 @@ final class Cerebro: ObservableObject {
 
     private func dica(_ f: Olho.Foto) -> String {
         if let n = f.nome {
+            if f.cortado > 0.18 { return "Afasta um passo, \(n.artigo) \(n.nome) não coube inteir\(n.artigo)" }
             if n.modo == .construcao { return "Segue as linhas d\(n.artigo) \(n.nome) e fecha o quadro" }
             let o = "\(n.artigo) \(n.nome)", x = (f.foco.cx - f.quadro.x0) / f.quadro.w
             if f.media < 45 { return "Luz baixa: chega n\(o) e firma a mão" }
@@ -127,7 +128,7 @@ final class Cerebro: ObservableObject {
     }
 
     private func aproxima() {
-        guard let f = atual else { return }; let eu = vez, alvo = min(3, camera.zoom / caixa.w); muda(.zoom); toque.impactOccurred(intensity: 0.8)
+        guard let f = atual else { return }; let eu = vez, alvo = min(3, max(frente ? 0.1 : 1, camera.zoom / caixa.w)) /* de 1x pra cima é a câmera principal, a de 48 MP */; muda(.zoom); toque.impactOccurred(intensity: 0.8)
         camera.vai(alvo) { [self] in
             guard eu == vez else { return }; zoom = camera.zoom
             let q = f.quadro; camera.filaVideo.async { self.recomeca = true }

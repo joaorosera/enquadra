@@ -12,7 +12,7 @@ final class Foto: ObservableObject, Identifiable {
     struct Receita: Equatable { var filme: String, forca = 100.0, ajuste = Ajuste(), auto = true, moldura = Moldura.sem, data = false }
     let id = UUID(), quando = Date(), sugestao: (id: String, por: String), ajusteSugerido: Ajuste, feito: [String]
     let dados: Data, recortada: Bool
-    private let cheia: CIImage, media: CIImage, mini: CIImage, meta: [String: Any]
+    private let toda: CIImage, cheia: CIImage, media: CIImage, mini: CIImage, meta: [String: Any]
     @Published var r: Receita { didSet { if r != oldValue { desenha() } } }
     @Published var vista: UIImage?
     @Published var minis: [String: UIImage] = [:]
@@ -21,7 +21,8 @@ final class Foto: ObservableObject, Identifiable {
 
     init?(dados: Data, asp: Double?, modo: Modo, roll: Double?, filme: String?, parte: Double = 1) {
         guard var i = CIImage(data: dados, options: [.applyOrientationProperty: true]) else { return nil }
-        let todo = i.extent
+        let todo = i.extent; var t = i; if let a = asp { t = t.cropped(to: Imagem.recorte(t.extent, asp: t.extent.width > t.extent.height ? 1 / a : a)) }
+        t = t.transformed(by: CGAffineTransform(translationX: -t.extent.minX, y: -t.extent.minY))
         if parte < 0.99 { let e = i.extent; i = i.cropped(to: CGRect(x: e.midX - e.width * parte / 2, y: e.midY - e.height * parte / 2, width: e.width * parte, height: e.height * parte).integral) }
         if let a = asp { let c = Imagem.recorte(i.extent, asp: i.extent.width > i.extent.height ? 1 / a : a); i = i.cropped(to: c) }
         i = i.transformed(by: CGAffineTransform(translationX: -i.extent.minX, y: -i.extent.minY))
@@ -32,7 +33,7 @@ final class Foto: ObservableObject, Identifiable {
         }
         guard let md = menor(1500), let mn = menor(220), let cg = Imagem.ctx.createCGImage(mn, from: mn.extent) else { return nil }
         self.dados = dados; recortada = i.extent.width * i.extent.height < todo.width * todo.height * 0.97
-        cheia = i; media = md; mini = mn; meta = (CGImageSourceCreateWithData(dados as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [String: Any]) ?? [:]
+        toda = t; cheia = i; media = md; mini = mn; meta = (CGImageSourceCreateWithData(dados as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [String: Any]) ?? [:]
         let m = Medida(rgba: Imagem.rgba(cg, w: cg.width, h: cg.height)); sugestao = sugereFilme(m, modo); let usa = filme ?? sugestao.id
         (ajusteSugerido, feito) = sugereAjuste(m, modo, roll: roll, filme: usa)
         r = Receita(filme: usa, ajuste: ajusteSugerido); passos = [r]
@@ -43,7 +44,9 @@ final class Foto: ObservableObject, Identifiable {
         }
     }
 
-    var mp: String { let v = cheia.extent.width * cheia.extent.height / 1e6; return (v < 10 ? String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") : "\(Int(v.rounded()))") + " MP" }
+    private static func conta(_ i: CIImage) -> String { let v = i.extent.width * i.extent.height / 1e6; return (v < 10 ? String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") : "\(Int(v.rounded()))") + " MP" }
+    /// Com zoom, o recorte tem menos pixels que o sensor: a foto inteira vai junto, com a mesma edição.
+    var mp: String { recortada && (UserDefaults.standard.object(forKey: "inteira") as? Bool ?? true) ? "Inteira: \(Foto.conta(toda)). Recorte: \(Foto.conta(cheia))" : Foto.conta(cheia) }
     var texto: String {
         guard r.auto else { return "Segura a foto pra ver o original. \(mp)" }
         let a = feito.isEmpty ? "A luz já tava boa." : feito.prefix(3).joined(separator: ", ").primeiraMaiuscula + ".", n = Filme.achar(r.filme).nome
@@ -108,17 +111,22 @@ final class Foto: ObservableObject, Identifiable {
         let r = r
         Foto.fila.async { [self] in
             func acaba(_ ok: Bool) { DispatchQueue.main.async { fim(ok) } }
-            guard let c = Imagem.ctx.createCGImage(Foto.revela(cheia, r), from: cheia.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!) else { return acaba(false) }
-            let i = Foto.emoldura(c, r, quando), d = NSMutableData(); var p: [String: Any] = [kCGImageDestinationLossyCompressionQuality as String: 0.92, kCGImagePropertyOrientation as String: 1]
+            var p: [String: Any] = [kCGImageDestinationLossyCompressionQuality as String: 0.92, kCGImagePropertyOrientation as String: 1]
             for k in [kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary] as [CFString] { if let v = meta[k as String] { p[k as String] = v } }
             if var t = meta[kCGImagePropertyTIFFDictionary as String] as? [String: Any] { t[kCGImagePropertyTIFFOrientation as String] = 1; p[kCGImagePropertyTIFFDictionary as String] = t }
-            guard let g = CGImageDestinationCreateWithData(d, UTType.heic.identifier as CFString, 1, nil) ?? CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return acaba(false) }
-            CGImageDestinationAddImage(g, i, p as CFDictionary); guard CGImageDestinationFinalize(g) else { return acaba(false) }
+            func grava(_ x: CIImage) -> Data? { autoreleasepool { () -> Data? in
+            guard let c = Imagem.ctx.createCGImage(Foto.revela(x, r), from: x.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!) else { return nil }
+            let i = Foto.emoldura(c, r, quando), d = NSMutableData()
+            guard let g = CGImageDestinationCreateWithData(d, UTType.heic.identifier as CFString, 1, nil) ?? CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(g, i, p as CFDictionary); return CGImageDestinationFinalize(g) ? d as Data : nil
+            } }
+            guard let d = grava(cheia) else { return acaba(false) }
+            let completa = inteira && recortada ? grava(toda) : nil
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { s in
                 guard s == .authorized || s == .limited else { return acaba(false) }
                 PHPhotoLibrary.shared().performChanges({
-                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d as Data, options: nil)
-                    if inteira, self.recortada { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: self.dados, options: nil) }      // a foto completa, em 48 MP, sem edição
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d, options: nil)
+                    if let c = completa { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: c, options: nil) }      // o sensor inteiro, 48 MP, com a mesma edição
                 }) { ok, _ in acaba(ok) }
             }
         }

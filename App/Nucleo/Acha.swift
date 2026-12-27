@@ -42,7 +42,7 @@ public struct Candidata: Sendable {
     public var quadro: Quadro, nota: Double, luz: Double, detalhe: Double, media: Double, centroX: Double
     public var assunto: Achado?, nome: Nome?, tema = 0.0
     /// Textura de verdade no quadro, descontada a luz: parede e chão lisos ficam bem abaixo de qualquer cena.
-    public var vivo = 0.0
+    public var cortado = 0.0, vivo = 0.0                          // cortado: quanto do bicho ou da pessoa ficou de fora
     public var vale: Bool { vivo > 8.5 || assunto != nil || tema > 0.65 || (tema > 0.2 && vivo > 7.5) }
 }
 
@@ -136,10 +136,18 @@ public struct Cena: Sendable {
             let beira = (s - miolo) / (A - Double((lw - 2 * t) * (lh - 2 * t))), limpa = 1 - limita((beira / (s / A + 1e-3) - 0.45) / 0.9)
             let lum = L.soma(x0, y0, x1, y1) / A
             let claro = limita(1 - abs(lum - 112) / 100) * (1 - limita(E.soma(x0, y0, x1, y1) / A * 2.5)) * (1 - limita(D.soma(x0, y0, x1, y1) / A * 1.3 - 0.15, 0, 0.8))
-            var v = 0.0, quem: Achado?
+            var v = 0.0, quem: Achado?, fere = 0.0
             for o in bons {
-                let ar = max(1e-6, o.quadro.w * o.quadro.h); guard o.quadro.comum(q) / ar > 0.92 else { continue }
-                let p = o.peso * o.certeza * limita(ar / (q.w * q.h) / 0.1, 0.25, 1); if p > v { v = p; quem = o }
+                let oq = o.quadro, ar = max(1e-6, oq.w * oq.h), dentro = oq.comum(q) / ar, vivo = o.peso >= 1.2      // gente e bicho têm cabeça: não podem sair cortados
+                if vivo, dentro > 0.06, dentro < 0.92 { fere = max(fere, 1 - dentro) }
+                guard dentro > 0.92 else { continue }
+                var p = o.peso * o.certeza * limita(ar / (q.w * q.h) / (vivo ? 0.22 : 0.1), 0.25, 1)
+                if vivo {                                          // grande no quadro, com folga na beirada e perto do meio
+                    let px = abs((oq.cx - q.x0) / q.w - 0.5) - 0.18, py = abs((oq.cy - q.y0) / q.h - 0.52) - 0.1
+                    let fx = min(oq.x0 - q.x0, q.x1 - oq.x1) / q.w, fy = min(oq.y0 - q.y0, q.y1 - oq.y1) / q.h
+                    p *= 1.3 * (1 - limita(px * 2.5, 0, 0.7)) * (1 - limita(py * 2.5, 0, 0.7)); fere = max(fere, limita((0.05 - min(fx, fy)) * 5, 0, 0.3))
+                }
+                if p > v { v = p; quem = o }
             }
             var base = 0.25 * inter + 0.1 * det + 0.14 * lugar + 0.14 * limpa + 0.16 * claro
             base += -0.75 * mau - (Double(y1) > Double(h) * 0.95 ? 0.08 : 0) - abs(f - 0.3) * 0.35 + bonus
@@ -147,8 +155,8 @@ public struct Cena: Sendable {
             // na beirada da cena o assunto quase sempre está cortado
             let corta = (x0 <= 1 || x1 >= w - 1 ? 1.0 : 0) + (y0 <= 1 || y1 >= h - 1 ? 1.0 : 0)
             let tema = max(sem, v * 0.75) * (1 - 0.3 * corta), piso = tema > 0.22 ? max(base, 0.32) : base
-            let nota = 0.6 * piso + 0.95 * min(1, tema) - 0.35 * feio - 0.07 * corta
-            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: v * 0.75 >= sem ? quem : nil, nome: nil, tema: tema, vivo: B.soma(x0, y0, x1, y1) / A * 120 / (lum + 20)))
+            let nota = 0.6 * piso + 0.95 * min(1, tema) - 0.35 * feio - 0.07 * corta - min(0.6, fere * 1.1)
+            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: v * 0.75 >= sem ? quem : nil, nome: nil, tema: tema, cortado: fere, vivo: B.soma(x0, y0, x1, y1) / A * 120 / (lum + 20)))
         }
         let passo = max(2, Int((Double(w) * 0.03).rounded()))
         for k in 0...4 {

@@ -4,7 +4,7 @@ import Vision
 
 /// Reconhecimento da Apple, todo no aparelho: atenção, objetos, bichos, pessoas, nomes e nota estética.
 enum Olho {
-    struct Foto { var quadro: Quadro, nota: Double, nome: Nome?, foco: Quadro, media: Double, detalhe: Double, centroX: Double }
+    struct Foto { var quadro: Quadro, nota: Double, nome: Nome?, foco: Quadro, media: Double, detalhe: Double, centroX: Double, cortado = 0.0 }
 
     private static func q(_ r: CGRect) -> Quadro { Quadro(r.minX, 1 - r.maxY, r.maxX, 1 - r.minY) }
     private static func corta(_ c: CGImage, _ q: Quadro, folga: Double = 0) -> CGImage? {
@@ -73,7 +73,7 @@ enum Olho {
         var fotos = [Foto?](repeating: nil, count: cs.count); let trava = NSLock()
         DispatchQueue.concurrentPerform(iterations: cs.count) { (i: Int) -> Void in
             let k = cs[i]; guard let r = corta(cena, k.quadro) else { return }
-            let e = estetica(r) ?? 0, f = Foto(quadro: k.quadro, nota: k.nota + 0.4 * e, nome: k.assunto?.nome ?? nomeia(k.quadro, vistos), foco: c.miolo(k), media: k.media, detalhe: k.detalhe, centroX: k.centroX)
+            let e = estetica(r) ?? 0, f = Foto(quadro: k.quadro, nota: k.nota + 0.4 * e, nome: k.assunto?.nome ?? nomeia(k.quadro, vistos), foco: c.miolo(k), media: k.media, detalhe: k.detalhe, centroX: k.centroX, cortado: k.cortado)
             trava.lock(); fotos[i] = f; trava.unlock()
         }
         var top = Array(fotos.compactMap { $0 }.sorted { $0.nota > $1.nota }.prefix(3))
