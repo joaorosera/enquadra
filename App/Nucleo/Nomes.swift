@@ -26,7 +26,7 @@ public enum Nomes {
     plate|o prato|.5|c;tableware|a mesa posta|.6|c;pot_cooking|a panela|.5|c;cat|o gato|1.4;kitten|o gatinho|1.4;adult_cat|o gato|1.4;dog|o cachorro|1.4;bird|o pássaro|1.2;parrot|o papagaio|1.2
     horse|o cavalo|1.2;rabbit|o coelho|1.3;fish|o peixe|1;fishtank|o aquário|.9;butterfly|a borboleta|1.2;bee|a abelha|1.1;turtle|a tartaruga|1.1;cow|a vaca|1;swan|o cisne|1.2
     insect|o inseto|.9;mountain|a montanha|1.1;beach|a praia|1;ocean|o mar|1;shore|a costa|1;lake|o lago|1;river|o rio|1;waterfall|a cachoeira|1.2;sunset_sunrise|o pôr do sol|1.2
-    rainbow|o arco-íris|1.2;moon|a lua|1.1;night_sky|o céu|.8;blue_sky|o céu|.4;cloudy|as nuvens|.5;sky|o céu|.4;forest|a mata|.9;garden|o jardim|.9;path|o caminho|.8
+    rainbow|o arco-íris|1.2;moon|a lua|1.1;night_sky|o céu|.5;blue_sky|o céu|.4;cloudy|as nuvens|.5;sky|o céu|.4;forest|a mata|.9;garden|o jardim|.9;path|o caminho|.8
     road|a estrada|.7;desert|o deserto|1;sand_dune|as dunas|1;cliff|o penhasco|1;canyon|o cânion|1.1;snow|a neve|.8;rocks|as pedras|.7;cityscape|a cidade|1;skyscraper|o prédio|.9
     building|o prédio|.7;tower|a torre|1;clock_tower|a torre|1;castle|o castelo|1.1;bridge|a ponte|1.1;arch|o arco|1;dome|a cúpula|1;lighthouse|o farol|1.2;fountain|a fonte|1
     house_single|a casa|.7;street|a rua|.7;storefront|a loja|.7;boat|o barco|1;sailboat|o veleiro|1.1;dock|o píer|1;pier|o píer|1;ferris_wheel|a roda-gigante|1.2;carousel|o carrossel|1.1

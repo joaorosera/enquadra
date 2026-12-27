@@ -43,7 +43,7 @@ enum Olho {
             guard let c = corta(cena, p, folga: i < pedacos.count - 12 ? 0.06 : 0) else { continue }
             let rs = rotulos(c), objeto = i < pedacos.count - 12
             if let m = rs.compactMap({ r in Nomes.evita[r.0].map { ($0, r.1) } }).max(by: { $0.0 * $0.1 < $1.0 * $1.1 }), m.1 > 0.45 { achados.append(Achado(quadro: p, peso: -m.0 * (objeto ? 1 : 0.6), certeza: m.1)) }
-            else if objeto, let b = rs.compactMap({ r in Nomes.bons[r.0].map { ($0, r.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }) { achados.append(Achado(quadro: p, peso: b.0.peso, certeza: b.1, nome: b.1 > 0.3 && b.0.peso >= 0.6 ? b.0.nome : nil)) }
+            else if objeto, let b = rs.compactMap({ r in Nomes.bons[r.0].map { ($0, r.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }) { achados.append(Achado(quadro: p, peso: b.0.peso, certeza: b.1, nome: b.1 > 0.45 && b.0.peso >= 0.6 ? b.0.nome : nil)) }
         }
 
         let w = Cena.largura, h = Int((Double(w) / asp).rounded())
@@ -56,7 +56,7 @@ enum Olho {
             for x in rs { if let v = Nomes.evita[x.0] { nota -= 0.18 * v * x.1 } }
             if nome == nil {
                 let dentro = corta(cena, miolo, folga: 0.12).map(rotulos) ?? []
-                if let b = (dentro + rs.map { ($0.0, $0.1 * 0.8) }).compactMap({ x in Nomes.bons[x.0].map { ($0, x.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }), b.1 > 0.3 { if b.0.peso >= 0.6 { nome = b.0.nome }; nota += 0.12 * b.0.peso * b.1 }
+                if let b = (dentro + rs.map { ($0.0, $0.1 * 0.8) }).compactMap({ x in Nomes.bons[x.0].map { ($0, x.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }), b.1 > 0.3 { if b.0.peso >= 0.6, b.1 > 0.45 { nome = b.0.nome }; nota += 0.12 * b.0.peso * b.1 }
             }
             fotos.append(Foto(quadro: k.quadro, nota: nota, nome: nome, foco: miolo, media: k.media, detalhe: k.detalhe, centroX: k.centroX))
         }
