@@ -1,0 +1,53 @@
+name: app
+on:
+  push:
+    branches: [main]
+    paths: [App/**, project.yml, .github/workflows/app.yml]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: app, cancel-in-progress: true }
+jobs:
+  iphone:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app && brew install -q xcodegen && xcodegen generate
+      - name: Compila
+        run: |
+          set -o pipefail
+          xcodebuild -project Enquadra.xcodeproj -scheme Enquadra -configuration Release -sdk iphoneos -derivedDataPath b CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build 2>&1 | tee log.txt | grep -E "error:|warning: .*(deprecated|never)|BUILD" || true
+          grep -q "BUILD SUCCEEDED" log.txt
+      - name: Empacota
+        run: mkdir Payload && cp -R b/Build/Products/Release-iphoneos/Enquadra.app Payload/ && zip -qry Enquadra.ipa Payload && ls -la Enquadra.ipa
+      - name: Publica
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view ipa >/dev/null 2>&1 || gh release create ipa --title "Enquadra pra iPhone" --notes "Baixa o Enquadra.ipa e instala com o Sideloadly." 
+          gh release upload ipa Enquadra.ipa --clobber
+  telas:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app && brew install -q xcodegen && xcodegen generate
+      - name: Compila pro simulador
+        run: |
+          set -o pipefail
+          xcodebuild -project Enquadra.xcodeproj -scheme Enquadra -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath b CODE_SIGNING_ALLOWED=NO build 2>&1 | tee log.txt | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" log.txt
+      - name: Abre e fotografa
+        run: |
+          xcrun simctl list runtimes | tail -5; mkdir s
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['name'].startswith('iOS')];print(sorted(r,key=lambda x:[int(v) for v in x['version'].split('.')])[-1]['identifier'])")
+          ID=$(xcrun simctl create T "iPhone 16" "$RT"); xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b >/dev/null
+          xcrun simctl privacy $ID grant camera com.joaorosera.enquadra || true
+          xcrun simctl install $ID b/Build/Products/Debug-iphonesimulator/Enquadra.app
+          xcrun simctl privacy $ID grant camera com.joaorosera.enquadra; xcrun simctl privacy $ID grant photos-add com.joaorosera.enquadra
+          xcrun simctl launch --console-pty $ID com.joaorosera.enquadra -achar > s/console.txt 2>&1 &
+          for i in $(seq -w 1 34); do sleep 0.6; xcrun simctl io $ID screenshot --type=jpeg s/a$i.jpg >/dev/null 2>&1; done
+          xcrun simctl terminate $ID com.joaorosera.enquadra; xcrun simctl launch $ID com.joaorosera.enquadra -poses; sleep 6; xcrun simctl io $ID screenshot --type=jpeg s/p.jpg
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i enquadra | head -3 | while read f; do head -c 6000 ~/Library/Logs/DiagnosticReports/"$f" > s/"$f".txt; done; true
+      - name: Guarda as telas
+        if: always()
+        run: |
+          mkdir -p s; tail -c 30000 log.txt > s/log.txt; cd s && git init -q && git checkout -q -b telas && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm telas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" telas
