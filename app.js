@@ -1,6 +1,6 @@
 import { POSES, alvo, coach } from './coach.js';
 import { AW, PESO, mapas, achaFotos, pedacos, nomeia } from './acha.js';
-import { RW, cinza, criaRastro } from './rastro.js';
+import { RW, cinza, criaRastro, salto } from './rastro.js';
 import { COCO, COMIDA, CONSTRUCAO, traduz, resume } from './nomes.js';
 import { FILMES, criaMotor } from './motor.js';
 import { criaEditor } from './editor.js';
@@ -240,7 +240,7 @@ const novoRastro = g => criaRastro(g, RW, H(), focal() * RW);
 function passo() {
   let dx = null, dy = null;
   if (dir && A.dirAnt) { const f = focal(); dx = -Math.tan(clamp(volta(dir.giro - A.dirAnt.giro) * Math.cos(dir.alt * RAD), -35, 35) * RAD) * f; dy = Math.tan(clamp(dir.alt - A.dirAnt.alt, -35, 35) * RAD) * f * asp(); }
-  A.dirAnt = dir; A.R.passo(olha(), dx, dy); return A.p = A.R.caixa(A.marca || { x0: .3, x1: .7, y0: .3, y1: .7 });
+  A.dirAnt = dir; A.R.passo(A.g = olha(), dx, dy); return A.p = A.R.caixa(A.marca || { x0: .3, x1: .7, y0: .3, y1: .7 });
 }
 async function segue() {
   const p = passo(), ex = p.cx - .5, ey = p.cy - .5, longe = Math.hypot(ex, ey);
@@ -249,8 +249,12 @@ async function segue() {
     A.bom = Math.abs(ex) < .05 && Math.abs(ey) < .05 && A.R.perdido < 3 ? A.bom + 1 : 0;
     if (A.R.perdido > 15) frase('Mais devagar, volta pro ponto', 'viva'); else if (Math.abs(ex) > .55 || Math.abs(ey) > .55) frase(Math.abs(ex) > Math.abs(ey) ? `Vira pra ${ex > 0 ? 'direita' : 'esquerda'}` : `Inclina pra ${ey > 0 ? 'baixo' : 'cima'}`, 'viva'); else frase(dicaDe(A.q), 'viva');
     if (A.bom > 3) {
-      const eu = A.vez; fase('zoom'); await zoom(Math.min(F() / p.w, 3)); if (eu !== A.vez) return;
-      await espera(60); A.marca = { x0: .16, x1: .84, y0: .16, y1: .84 }; A.R = novoRastro(olha()); A.R.mira(A.marca); A.p = A.R.caixa(A.marca); A.dirAnt = dir; A.des = null; fase('pronto');
+      const eu = A.vez, de = F(), g = A.g; fase('zoom'); await zoom(Math.min(de / p.w, 3)); if (eu !== A.vez) return;
+      await espera(60);
+      // a mão anda durante o zoom: confere onde caiu e guia pro enquadramento que foi escolhido, não pro centro de agora
+      const n = olha(), k = F() / de, s = salto(g, n, RW, H(), k), cx = clamp(.5 + (s ? (p.cx - .5 - s.x) * k : 0), .1, .9), cy = clamp(.5 + (s ? (p.cy - .5 - s.y) * k : 0), .1, .9);
+      if (window.DEPURA) console.log('achados salto ' + JSON.stringify(s) + ` ${cx.toFixed(3)} ${cy.toFixed(3)}`);
+      A.marca = { x0: cx - .34, x1: cx + .34, y0: cy - .34, y1: cy + .34 }; A.R = novoRastro(n); A.R.mira(A.marca); A.p = A.R.caixa(A.marca); A.dirAnt = dir; A.des = null; fase('pronto');
     }
   } else if (A.fase === 'pronto') {
     const torto = roll != null && Math.abs(roll) > 2.5 && Math.abs(roll) < 30;

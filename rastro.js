@@ -130,3 +130,23 @@ export function criaRastro(g, W, H, f = W / 2) {
     },
   };
 }
+
+// Depois do zoom: acha onde o centro da imagem nova (k vezes mais perto) cai na antiga. A mão anda enquanto a lente troca.
+export function salto(a, b, W, H, k) {
+  const w = Math.round(W / k), h = Math.round(H / k); if (w < 20 || k < 1.15) return null;
+  const S = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0, n = 0; for (let j = Math.floor(y * H / h); j < Math.max(Math.floor(y * H / h) + 1, Math.floor((y + 1) * H / h)); j++) for (let i = Math.floor(x * W / w); i < Math.max(Math.floor(x * W / w) + 1, Math.floor((x + 1) * W / w)); i++) { s += b[j * W + i]; n++; } S[y * w + x] = s / n;
+  }
+  const A = realce(a, W, H, 4), B = realce(S, w, h, 4), tx = Math.round(w * .2), ty = Math.round(h * .2), tw = w - 2 * tx, th = h - 2 * ty, n = tw * th, t = new Float32Array(n);
+  let m = 0, nt = 0; for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) m += t[y * tw + x] = B[(y + ty) * w + x + tx]; m /= n; for (let i = 0; i < n; i++) { t[i] -= m; nt += t[i] * t[i]; }
+  const ox = Math.round((W - w) / 2) + tx, oy = Math.round((H - h) / 2) + ty, r = Math.round(w * .3), l = 2 * r + 1, mapa = new Float32Array(l * l).fill(-1); let b0 = -1, bi = 0, bj = 0;
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const X = ox + i, Y = oy + j; if (X < 0 || Y < 0 || X + tw > W || Y + th > H) continue; let s = 0, ss = 0, sv = 0, q = 0;
+    for (let y = 0; y < th; y++) { let p = (Y + y) * W + X; for (let x = 0; x < tw; x++, p++, q++) { const v = A[p]; s += v; ss += v * v; sv += v * t[q]; } }
+    const c = sv / Math.sqrt((ss - s * s / n + 1) * (nt + 1)); mapa[(j + r) * l + i + r] = c; if (c > b0) { b0 = c; bi = i; bj = j; }
+  }
+  if (b0 < .5) return null;
+  const c = (i, j) => Math.abs(i) > r || Math.abs(j) > r ? b0 - .1 : mapa[(j + r) * l + i + r], sub = (e, d) => { const q = e + d - 2 * b0; return q < -1e-4 ? clamp((e - d) / (2 * q), -.5, .5) : 0; };
+  return { x: (ox - tx + w / 2 + bi + sub(c(bi - 1, bj), c(bi + 1, bj))) / W - .5, y: (oy - ty + h / 2 + bj + sub(c(bi, bj - 1), c(bi, bj + 1))) / H - .5, s: b0 };
+}
