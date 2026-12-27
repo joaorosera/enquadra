@@ -33,7 +33,7 @@ jobs:
       - name: Compila pro simulador
         run: |
           set -o pipefail
-          xcodebuild -project Enquadra.xcodeproj -scheme Enquadra -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath b CODE_SIGNING_ALLOWED=NO build 2>&1 | tee log.txt | grep -E "error:|BUILD" || true
+          xcodebuild -project Enquadra.xcodeproj -scheme Enquadra -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath b CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O build 2>&1 | tee log.txt | grep -E "error:|BUILD" || true
           grep -q "BUILD SUCCEEDED" log.txt
       - name: Abre e fotografa
         run: |

@@ -35,11 +35,13 @@ final class CameraFalsa: Camera {
         let r = c.extent, p = c.transformed(by: CGAffineTransform(translationX: -r.minX, y: -r.minY)).transformed(by: CGAffineTransform(scaleX: lado / r.width, y: alto / r.height))
         return ctx.createCGImage(p, from: CGRect(x: 0, y: 0, width: lado, height: alto))!
     }
+    private var ocupada = false                                       // igual à câmera de verdade: imagem atrasada é descartada, não empilhada
     private func quadro() {
+        if ocupada { return }
         if let (dx, dy) = puxa?() { yaw += CGFloat(atan(dx / z)) * 0.1; pitch += CGFloat(atan(dy * 4 / 3 / z)) * 0.1 }
         let c = visivel(480); aoVer?(c); var b: CVPixelBuffer?
         CVPixelBufferCreate(nil, 480, 640, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
-        guard let b else { return }; ctx.render(CIImage(cgImage: c), to: b); filaVideo.async { self.aoQuadro?(b) }
+        guard let b else { return }; ctx.render(CIImage(cgImage: c), to: b); ocupada = true; filaVideo.async { self.aoQuadro?(b); DispatchQueue.main.async { self.ocupada = false } }
     }
 }
 #endif
