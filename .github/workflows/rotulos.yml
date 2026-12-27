@@ -1,0 +1,16 @@
+name: rotulos
+on:
+  workflow_dispatch:
+  push:
+    paths: [ferramentas/rotulos.swift]
+permissions: { contents: write }
+jobs:
+  lista:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir s && swift ferramentas/rotulos.swift > s/rotulos.txt; wc -l s/rotulos.txt; sw_vers; ls /Applications | grep Xcode; xcodebuild -version
+          cd s && (ls /Applications | grep Xcode; xcodebuild -version; xcrun simctl list devicetypes | grep "iPhone 1[67]") > maquina.txt
+          git init -q && git checkout -q -b ci && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm rotulos
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci
