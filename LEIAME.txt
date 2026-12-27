@@ -1,0 +1,19 @@
+Enquadra: acha a foto dentro da cena, guia a mira, dá o zoom e já edita
+
+PÔR NO AR (precisa ser https, senão o iPhone não libera a câmera)
+  Pelo iPhone: abre cloudflare.com/drop no Safari e escolhe este zip. Vale 1 hora; pra manter, reivindica (claim) numa conta.
+  Pelo PC: app.netlify.com/drop, solta a pasta descompactada.
+NO IPHONE
+  Abre o link no Safari > Compartilhar > Adicionar à Tela de Início. Libera câmera e movimento.
+TESTAR NO PC
+  python -m http.server 8000   e abre http://localhost:8000
+
+acha.js    escolhe os melhores quadros da cena (PESO diz o que rende foto)
+rastro.js  mantém o quadro grudado no assunto
+nomes.js   nomes em português
+coach.js   poses
+motor.js   filmes (filme novo = uma linha em FILMES)
+sugere.js  sugestão de filme e de ajustes
+editor.js  edição      app.js  câmera, zoom e fluxo
+
+A leitura da imagem roda no celular. Os modelos (MediaPipe) são baixados do jsDelivr e do Google Storage ao abrir.
