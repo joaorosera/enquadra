@@ -1,0 +1,30 @@
+Xcode_16.0.0.app
+Xcode_16.0.app
+Xcode_16.1.0.app
+Xcode_16.1.app
+Xcode_16.2.0.app
+Xcode_16.2.app
+Xcode_16.3.0.app
+Xcode_16.3.app
+Xcode_16.4.0.app
+Xcode_16.4.app
+Xcode_16.app
+Xcode_26.0.1.app
+Xcode_26.0.app
+Xcode_26.1.1.app
+Xcode_26.1.app
+Xcode_26.2.0.app
+Xcode_26.2.app
+Xcode_26.3.0.app
+Xcode_26.3.app
+Xcode.app
+Xcode 16.4
+Build version 16F6
+iPhone 17 Pro (com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro)
+iPhone 17 Pro Max (com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
+iPhone 17 (com.apple.CoreSimulator.SimDeviceType.iPhone-17)
+iPhone 16 Pro (com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro)
+iPhone 16 Pro Max (com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max)
+iPhone 16e (com.apple.CoreSimulator.SimDeviceType.iPhone-16e)
+iPhone 16 (com.apple.CoreSimulator.SimDeviceType.iPhone-16)
+iPhone 16 Plus (com.apple.CoreSimulator.SimDeviceType.iPhone-16-Plus)
