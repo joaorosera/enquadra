@@ -2,16 +2,16 @@
 // temp: quente/frio, con: contraste, sat: cor, lava: levanta os pretos, som/luz: tinta nas sombras/luzes
 export const FILMES = [
   { id: 'normal', nome: 'Normal', temp: 0, con: 1, sat: 1, lava: 0, som: [0, 0, 0], luz: [0, 0, 0], grao: 0, vinh: 0 },
-  { id: 'tarde', nome: 'Fim de tarde', temp: .07, con: 1.04, sat: 1.1, lava: .03, som: [.01, 0, .03], luz: [.05, .02, -.04], grao: .035, vinh: .22 },
-  { id: 'praia', nome: 'Praia', temp: .03, con: .94, sat: .94, lava: .05, som: [-.02, .02, .04], luz: [.03, .02, -.01], grao: .025, vinh: .05 },
-  { id: 'rolo', nome: 'Rolo 400', temp: .02, con: 1.08, sat: .9, lava: .045, som: [-.01, .025, .01], luz: [.03, .01, -.03], grao: .06, vinh: .18 },
-  { id: 'mesa', nome: 'Mesa', temp: .035, con: 1.05, sat: 1.16, lava: .01, som: [.015, .005, 0], luz: [.02, .015, -.01], grao: .012, vinh: .12 },
-  { id: 'mato', nome: 'Mato', temp: .015, con: 1.03, sat: .92, lava: .035, som: [-.02, .02, .02], luz: [.035, .025, -.02], grao: .035, vinh: .16 },
-  { id: 'noite', nome: 'Noite', temp: -.05, con: 1.12, sat: .95, lava: .03, som: [-.02, .01, .05], luz: [.04, 0, -.02], grao: .07, vinh: .3 },
-  { id: 'pb', nome: 'P&B', temp: 0, con: 1.16, sat: 0, lava: .03, som: [0, 0, 0], luz: [0, 0, 0], grao: .07, vinh: .22 },
+  { id: 'tarde', nome: 'Fim de tarde', temp: 0.07, con: 1.1, sat: 1.1, lava: 0.015, som: [.01, 0, .03], luz: [.05, .02, -.04], grao: 0.02, vinh: 0.2 },
+  { id: 'praia', nome: 'Praia', temp: 0.025, con: 1.02, sat: 1, lava: 0.025, som: [-.02, .02, .04], luz: [.03, .02, -.01], grao: 0.012, vinh: 0.04 },
+  { id: 'rolo', nome: 'Rolo 400', temp: 0.02, con: 1.12, sat: 0.93, lava: 0.02, som: [-.01, .025, .01], luz: [.03, .01, -.03], grao: 0.035, vinh: 0.16 },
+  { id: 'mesa', nome: 'Mesa', temp: 0.035, con: 1.09, sat: 1.16, lava: 0.005, som: [.015, .005, 0], luz: [.02, .015, -.01], grao: 0.006, vinh: 0.1 },
+  { id: 'mato', nome: 'Mato', temp: 0.015, con: 1.12, sat: 0.98, lava: 0.01, som: [-.02, .02, .02], luz: [.035, .025, -.02], grao: 0.014, vinh: 0.14 },
+  { id: 'noite', nome: 'Noite', temp: -0.05, con: 1.14, sat: 0.95, lava: 0.015, som: [-.02, .01, .05], luz: [.04, 0, -.02], grao: 0.04, vinh: 0.26 },
+  { id: 'pb', nome: 'P&B', temp: 0, con: 1.22, sat: 0, lava: 0.01, som: [0, 0, 0], luz: [0, 0, 0], grao: 0.045, vinh: 0.2 },
   { id: 'desbotado', nome: 'Desbotado', temp: .02, con: .82, sat: .7, lava: .1, som: [.01, .01, .04], luz: [.02, .01, -.02], grao: .04, vinh: 0 },
-  { id: 'cobre', nome: 'Cobre', temp: .05, con: 1.06, sat: .88, lava: .04, som: [-.025, .015, .02], luz: [.05, .015, -.05], grao: .04, vinh: .24 },
-  { id: 'cinema', nome: 'Cinema', temp: -.01, con: 1.1, sat: .92, lava: .02, som: [-.04, .01, .05], luz: [.055, .02, -.045], grao: .03, vinh: .2 },
+  { id: 'cobre', nome: 'Cobre', temp: 0.05, con: 1.13, sat: 0.88, lava: 0.018, som: [-.025, .015, .02], luz: [.05, .015, -.05], grao: 0.022, vinh: 0.2 },
+  { id: 'cinema', nome: 'Cinema', temp: .005, con: 1.17, sat: .84, lava: .005, som: [-.018, .004, .024], luz: [.022, .01, -.014], grao: .012, vinh: .16 },
   { id: 'nevoa', nome: 'Névoa', temp: -.02, con: .86, sat: .82, lava: .08, som: [.01, .02, .04], luz: [.01, .015, .02], grao: .02, vinh: 0 },
 ];
 const mix = (a, b, k) => a + (b - a) * k;
@@ -22,16 +22,18 @@ export function mistura(f, forca = 100) {
   for (const c of ['som', 'luz']) o[c] = f[c].map(v => v * k);
   return o;
 }
-export const ZERO = { luz: 0, somb: 0, real: 0, con: 0, temp: 0, sat: 0, grao: 0, vinh: 0, gira: 0 };       // -100..100; gira em graus
+export const ZERO = { luz: 0, somb: 0, real: 0, con: 0, temp: 0, sat: 0, clar: 0, nit: 0, grao: 0, vinh: 0, gira: 0 };       // -100..100; gira em graus
 
 const VERT = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}`;
-const FRAG = `precision highp float;varying vec2 v;uniform sampler2D t;uniform vec4 crop;uniform float esp,temp,con,sat,lava,grao,vinh,seed,asp,gira,eLuz,eSomb,eReal;uniform vec3 som,luz;
+const FRAG = `precision highp float;varying vec2 v;uniform sampler2D t;uniform vec4 crop;uniform sampler2D tb;uniform vec2 px;uniform float clar,nit;uniform float esp,temp,con,sat,lava,grao,vinh,seed,asp,gira,eLuz,eSomb,eReal;uniform vec3 som,luz;
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 void main(){
   vec2 q=(v-.5)*vec2(asp,1.);float cs=cos(gira),sn=sin(gira),z=cs+max(asp,1./asp)*abs(sn);
   q=vec2(cs*q.x+sn*q.y,-sn*q.x+cs*q.y)/z;vec2 u=q/vec2(asp,1.)+.5;
-  if(esp>.5)u.x=1.-u.x;vec3 c=texture2D(t,crop.xy+u*crop.zw).rgb;
+  if(esp>.5)u.x=1.-u.x;vec2 uv=crop.xy+u*crop.zw;vec3 c=texture2D(t,uv).rgb;
+  if(nit>0.){vec3 b=(texture2D(t,uv+vec2(px.x,0.)).rgb+texture2D(t,uv-vec2(px.x,0.)).rgb+texture2D(t,uv+vec2(0.,px.y)).rgb+texture2D(t,uv-vec2(0.,px.y)).rgb)*.25;float dn=dot(c-b,vec3(.299,.587,.114));c+=clamp(dn*nit*2.6,-.09,.09);}
+  if(clar>0.){float lc=dot(c,vec3(.299,.587,.114)),lb=dot(texture2D(tb,uv).rgb,vec3(.299,.587,.114));c*=1.+clar*.75*(lc-lb)*(1.-smoothstep(.75,1.,lc))/max(lc,.12);}
   float g=exp2(abs(eLuz));c=eLuz>0.?1.-pow(max(1.-c,0.),vec3(g)):pow(c,vec3(g));
   float l=dot(c,vec3(.299,.587,.114));
   c*=1.+eSomb*(1.-smoothstep(0.,.55,l));c+=eReal*.28*smoothstep(.55,1.,l);
@@ -54,16 +56,21 @@ export function criaMotor(tela) {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['crop', 'esp', 'temp', 'con', 'sat', 'lava', 'grao', 'vinh', 'seed', 'asp', 'som', 'luz', 'gira', 'eLuz', 'eSomb', 'eReal']) U[n] = gl.getUniformLocation(pr, n);
+  for (const n of ['crop', 'esp', 'temp', 'con', 'sat', 'lava', 'grao', 'vinh', 'seed', 'asp', 'som', 'luz', 'px', 'clar', 'nit', 'tb', 'gira', 'eLuz', 'eSomb', 'eReal']) U[n] = gl.getUniformLocation(pr, n);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  let carregada = null;
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3)); gl.activeTexture(gl.TEXTURE0);
+  let carregada = null, borrada = null;
   // fonte: vídeo (sobe a cada quadro) ou imagem/canvas (sobe só quando troca)
-  return function pinta({ fonte, w, h, crop = [0, 0, 1, 1], esp = false, filme = FILMES[0], ed = ZERO, seed = 0 }) {
+  return function pinta({ fonte, w, h, crop = [0, 0, 1, 1], esp = false, filme = FILMES[0], ed = ZERO, seed = 0, borrao = null }) {
     if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; }
     gl.viewport(0, 0, w, h);
     const video = fonte.tagName === 'VIDEO';
     if (video || carregada !== fonte) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, fonte); carregada = video ? null : fonte; }
+    if (borrao && borrada !== borrao) { gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, borrao); gl.activeTexture(gl.TEXTURE0); borrada = borrao; }
+    gl.uniform1i(U.tb, 1); gl.uniform1f(U.clar, borrao ? (ed.clar || 0) / 100 : 0); gl.uniform1f(U.nit, video ? 0 : (ed.nit || 0) / 100); gl.uniform2f(U.px, 1.1 / w, 1.1 / h);
     gl.uniform4f(U.crop, ...crop); gl.uniform1f(U.esp, esp ? 1 : 0); gl.uniform1f(U.asp, w / h); gl.uniform1f(U.seed, seed);
     gl.uniform1f(U.gira, ed.gira * Math.PI / 180); gl.uniform1f(U.eLuz, ed.luz / 100); gl.uniform1f(U.eSomb, ed.somb / 100 * .9); gl.uniform1f(U.eReal, ed.real / 100);
     gl.uniform1f(U.temp, filme.temp + ed.temp / 100 * .22); gl.uniform1f(U.con, filme.con * (1 + ed.con / 100 * .4)); gl.uniform1f(U.sat, filme.sat * (1 + ed.sat / 100 * .7));

@@ -2,7 +2,7 @@
 import { FILMES, ZERO, criaMotor, mistura } from './motor.js';
 import { medeCor, sugereFilme, sugereEdicao } from './sugere.js';
 const $ = id => document.getElementById(id);
-const AJUSTES = [['auto', 'Automático'], ['luz', 'Luz'], ['somb', 'Sombras'], ['real', 'Claros'], ['con', 'Contraste'], ['temp', 'Calor'], ['sat', 'Cor'], ['gira', 'Girar'], ['grao', 'Grão'], ['vinh', 'Vinheta']];
+const AJUSTES = [['auto', 'Automático'], ['luz', 'Luz'], ['somb', 'Sombras'], ['real', 'Claros'], ['con', 'Contraste'], ['temp', 'Calor'], ['sat', 'Cor'], ['clar', 'Definição'], ['nit', 'Nitidez'], ['gira', 'Girar'], ['grao', 'Grão'], ['vinh', 'Vinheta']];
 const MOLDURAS = [['', 'Sem'], ['branca', 'Branca'], ['polaroid', 'Polaroid'], ['preta', 'Preta'], ['negativo', 'Negativo'], ['data', 'Data']];
 const MAX = 4032, GUARDA = 12;
 
@@ -16,11 +16,14 @@ export function criaEditor({ aoFechar, aoMudar }) {
     const x = p.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, p.width, p.height);
     const cor = medeCor(x.getImageData(0, 0, p.width, p.height).data), sf = sugereFilme(cor, info), se = sugereEdicao(cor, { ...info, filme: info.filme || sf.id });
     const cru = await new Promise(r => c.toBlob(r, 'image/jpeg', .95));
-    rolo.push({ cru, mini: p, w: c.width, h: c.height, quando: info.quando || new Date(), sf, se, filme: info.filme || sf.id, forca: 100, ed: { ...se.ed }, auto: true, data: false, mold: '', hist: [] });
+    const bq = document.createElement('canvas'), bg = document.createElement('canvas'); bq.width = Math.max(4, Math.round(p.width / 6)); bq.height = Math.max(4, Math.round(p.height / 6)); bq.getContext('2d').drawImage(p, 0, 0, bq.width, bq.height);
+    bg.width = p.width; bg.height = p.height; const bx = bg.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.drawImage(bq, 0, 0, p.width, p.height);     // versão borrada: serve pra realçar o contraste local
+    rolo.push({ cru, mini: p, borrao: bg, w: c.width, h: c.height, quando: info.quando || new Date(), sf, se, filme: info.filme || sf.id, forca: 100, ed: { ...se.ed }, auto: true, data: false, mold: '', hist: [] });
     if (rolo.length > GUARDA) rolo.shift();
     i = rolo.length - 1; img = null; c.width = c.height = 0;
     capinha();
   }
+  const mp = p => (p.w * p.h / 1e6).toFixed(1).replace('.', ',').replace(',0', '') + ' MP';
   const capinha = () => aoMudar(rolo.length ? rolo.at(-1).mini.toDataURL('image/jpeg', .8) : null);
   async function importa(arqs) {
     let n = 0;
@@ -40,7 +43,7 @@ export function criaEditor({ aoFechar, aoMudar }) {
   function compoe(alvo, lado, cru) {
     const p = f(), k = Math.min(1, lado / Math.max(p.w, p.h)), w = Math.round(p.w * k), h = Math.round(p.h * k), m = Math.min(w, h), M = p.mold;
     const b = M === 'negativo' ? [m * .02, m * .1] : M ? [m * .05, m * (M === 'polaroid' ? .05 : .05)] : [0, 0], bx = Math.round(b[0]), by = Math.round(b[1]), pe = M === 'polaroid' ? Math.round(m * .17) : by;
-    motor({ fonte: img, w, h, filme: cru ? FILMES[0] : mistura(filme(p.filme), p.forca), ed: cru ? ZERO : p.ed, seed: 13 });
+    motor({ fonte: img, borrao: p.borrao, w, h, filme: cru ? FILMES[0] : mistura(filme(p.filme), p.forca), ed: cru ? ZERO : p.ed, seed: 13 });
     alvo.width = w + bx * 2; alvo.height = h + by + pe;
     const x = alvo.getContext('2d'); if (M) { x.fillStyle = M === 'preta' || M === 'negativo' ? '#0c0c0b' : '#fbfaf5'; x.fillRect(0, 0, alvo.width, alvo.height); }
     x.drawImage(telaGL, bx, by);
@@ -69,11 +72,11 @@ export function criaEditor({ aoFechar, aoMudar }) {
     [...$('edFilmes').children].forEach(b => { b.setAttribute('aria-pressed', b.dataset.id === p.filme); b.classList.toggle('sug', b.dataset.id === p.sf.id); });
     [...$('edAjustes').children].forEach(b => { const k = b.dataset.k; b.setAttribute('aria-pressed', k === aj); b.classList.toggle('mexido', k === 'auto' ? p.auto : !!p.ed[k]); });
     [...$('edMolduras').children].forEach(b => { const k = b.dataset.k; b.setAttribute('aria-pressed', k === 'data' ? p.data : k === p.mold); });
-    const N = document.querySelector('.nivel'), r = $('edNivel'), g = aj === 'gira', so = ['grao', 'vinh'].includes(aj);
+    const N = document.querySelector('.nivel'), r = $('edNivel'), g = aj === 'gira', so = ['grao', 'vinh', 'clar', 'nit'].includes(aj);
     N.style.visibility = aba === 'moldura' || (aba === 'filmes' && p.filme === 'normal') ? 'hidden' : 'visible';
     if (aba === 'filmes') { r.min = 0; r.max = 100; r.step = 1; r.value = p.forca; } else { r.min = g ? -12 : so ? 0 : -100; r.max = g ? 12 : 100; r.step = g ? .1 : 1; r.value = p.ed[aj]; }
     $('edValor').textContent = rotulo(+r.value);
-    $('edTxt').textContent = p.auto ? `${p.se.feito.length ? cap(p.se.feito.slice(0, 3).join(', ')) + '.' : 'A luz já tava boa.'} ${filme(p.filme).nome}${p.filme === p.sf.id ? ': ' + p.sf.por : ''}.` : 'Segura a foto pra ver o original.';
+    $('edTxt').textContent = p.auto ? `${p.se.feito.length ? cap(p.se.feito.slice(0, 3).join(', ')) + '.' : 'A luz já tava boa.'} ${filme(p.filme).nome}${p.filme === p.sf.id ? ': ' + p.sf.por : ''}. ${mp(p)}` : 'Segura a foto pra ver o original. ' + mp(p);
     $('edAnt').hidden = i < 1; $('edProx').hidden = i >= rolo.length - 1; $('edDesfaz').disabled = p.hist.length < 2;
   }
   const rotulo = v => aba === 'filmes' ? v + '%' : aj === 'gira' ? `${v.toFixed(1).replace('.', ',')}°` : (v > 0 ? '+' : '') + v;
@@ -85,7 +88,7 @@ export function criaEditor({ aoFechar, aoMudar }) {
     try { await m.decode(); } finally { URL.revokeObjectURL(u); }
     if (i !== k || f() !== p) return;
     [...$('edFilmes').children].forEach(b => {                    // miniatura de cada filme com a própria foto
-      const c = b.firstChild; motor({ fonte: p.mini, w: p.mini.width, h: p.mini.height, filme: filme(b.dataset.id), ed: p.ed, seed: 13 });
+      const c = b.firstChild; motor({ fonte: p.mini, borrao: p.borrao, w: p.mini.width, h: p.mini.height, filme: filme(b.dataset.id), ed: p.ed, seed: 13 });
       const a = 62 / 74, w = Math.min(p.mini.width, p.mini.height * a), h = w / a; c.getContext('2d').drawImage(telaGL, (p.mini.width - w) / 2, (p.mini.height - h) / 2, w, h, 0, 0, c.width, c.height);
     });
     img = m; mudou();

@@ -1,7 +1,7 @@
 import { POSES, alvo, coach } from './coach.js';
-import { AW, PESO, mapas, achaFotos, miolo } from './acha.js';
+import { AW, PESO, mapas, achaFotos, pedacos, miolo } from './acha.js';
 import { RW, cinza, criaRastro } from './rastro.js';
-import { COCO, IMAGENET, EVITA, COMIDA, traduz } from './nomes.js';
+import { COCO, COMIDA, CONSTRUCAO, traduz, resume } from './nomes.js';
 import { FILMES, criaMotor } from './motor.js';
 import { criaEditor } from './editor.js';
 
@@ -27,14 +27,15 @@ const asp = () => PROPS[S.prop][1];
 const cam = { track: null, nat: null, N: 1, dig: 1, ultra: false, idUltra: null, idDupla: null, olhou: false };
 const F = () => cam.N * cam.dig, temMeio = () => !S.frente && (cam.nat ? cam.nat.min < 1 : !!cam.idUltra);
 let trocando = false, congelado = false, iniciado = false;
-const TAM = { width: { ideal: 2560 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } };
+// procurando: imagem média, pra rastrear liso. Na hora da foto (1x pra cima): o máximo que o navegador der.
+const MEDIA = { width: { ideal: 2560 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } }, ALTA = { width: { ideal: 4032 }, height: { ideal: 3024 }, frameRate: { ideal: 30 } };
 
 async function abre(qual) {
   trocando = true;
   try {
     video.srcObject?.getTracks().forEach(t => t.stop());
     const id = qual === 'ultra' ? cam.idUltra : qual === 'tras' ? cam.idDupla : null;
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...TAM, ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: qual === 'frente' ? 'user' : 'environment' } }) } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(qual === 'ultra' ? MEDIA : ALTA), ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: qual === 'frente' ? 'user' : 'environment' } }) } });
     video.srcObject = s; await video.play();
     if (!video.videoWidth) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
     cam.track = s.getVideoTracks()[0]; cam.ultra = qual === 'ultra'; cam.dig = 1;
@@ -56,7 +57,8 @@ async function abreCamera() {
   lentes(); ajusta();
 }
 async function zoomNativo(f) {
-  for (const c of [{ ...TAM, advanced: [{ zoom: f }] }, { ...TAM, zoom: { ideal: f } }, { ...TAM, zoom: f }]) {
+  const T = f < .97 ? MEDIA : ALTA;
+  for (const c of [{ ...T, advanced: [{ zoom: f }] }, { ...MEDIA, advanced: [{ zoom: f }] }, { ...T, zoom: { ideal: f } }, { ...T, zoom: f }]) {
     try { await cam.track.applyConstraints(c); } catch { continue; }
     const z = cam.track.getSettings().zoom; if (z != null && Math.abs(z - f) < .06) return true;
   }
@@ -101,7 +103,7 @@ function copia(c, w, h) {                                       // o que está n
   return x;
 }
 function ajusta() {
-  const p = $('palco').getBoundingClientRect(), a = asp(), w = Math.floor(Math.min(p.width, p.height * a)), h = Math.floor(w / a), d = Math.min(devicePixelRatio || 1, 2);
+  const p = $('palco').getBoundingClientRect(), a = asp(), w = Math.floor(Math.min(p.width, p.height * a)), h = Math.floor(w / a), d = Math.min(devicePixelRatio || 1, 3);
   Object.assign($('quadro').style, { width: w + 'px', height: h + 'px' });
   guia.width = w * d; guia.height = h * d;
   alvoAtual = S.poses ? alvo(POSES[S.pose], a) : null;
@@ -115,7 +117,7 @@ async function modelo(qual) {
     try {
       mp ||= (async () => { const lib = await import(`${CDN}/vision_bundle.mjs`); return { lib, arq: await lib.FilesetResolver.forVisionTasks(`${CDN}/wasm`) }; })();
       const { lib, arq } = await mp, r = await fetch(MOD[qual]); if (!r.ok) throw new Error(qual + ' ' + r.status);
-      const buf = new Uint8Array(await r.arrayBuffer()), [Classe, op] = { pose: ['PoseLandmarker', { runningMode: 'VIDEO', numPoses: 1 }], objeto: ['ObjectDetector', { runningMode: 'IMAGE', scoreThreshold: .22, maxResults: 15 }], nome: ['ImageClassifier', { runningMode: 'IMAGE', maxResults: 5 }] }[qual];
+      const buf = new Uint8Array(await r.arrayBuffer()), [Classe, op] = { pose: ['PoseLandmarker', { runningMode: 'VIDEO', numPoses: 1 }], objeto: ['ObjectDetector', { runningMode: 'IMAGE', scoreThreshold: .22, maxResults: 15 }], nome: ['ImageClassifier', { runningMode: 'IMAGE', maxResults: 8 }] }[qual];
       const faz = delegate => lib[Classe].createFromOptions(arq, { baseOptions: { modelAssetBuffer: buf.slice(), delegate }, ...op });
       try { return await faz('GPU'); } catch (e) { console.warn('GPU indisponível, usando CPU', e); return await faz('CPU'); }
     } catch (e) { console.error(e); setTimeout(() => { mods[qual] = null; }, 4000); return null; }
@@ -145,7 +147,7 @@ function ouveMovimento() {
 const A = { fase: 'parado', op: [], i: 0, R: null, q: null, cena: null, dirAnt: null, bom: 0, ini: 0, vez: 0 };
 const cg = document.createElement('canvas'), H = () => Math.round(RW / asp());
 const olha = () => cinza(copia(cg, RW, H()).getImageData(0, 0, RW, H()).data, RW * H());
-const nomeDe = q => q.nome?.nome || 'essa foto';
+const nomeDe = q => q.nome?.nome || (q.reta > .8 ? 'linhas fortes' : 'melhor ângulo');
 
 function frase(t, cls = '') { const e = $('frase'); if (e.textContent !== t) e.textContent = t; if (e.className !== cls) e.className = cls; }
 function fase(f) {
@@ -163,7 +165,7 @@ async function procura() {
   if (F() > (temMeio() ? .52 : 1.02)) await zoom(temMeio() ? .5 : 1, false);
   if (eu !== A.vez) return;
   let fim = false; const lento = setTimeout(() => { if (!fim && eu === A.vez) frase('Baixando o reconhecimento, só na primeira vez…', 'viva'); }, 2500);
-  const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(4000)]); let cls = temNome;
+  const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(9000)]); let cls = temNome;
   fim = true; clearTimeout(lento); if (eu !== A.vez) return;
   // foto da cena: tudo abaixo olha pra este mesmo instante
   const a = asp(), W = 900, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); const g0 = olha(), d0 = dir;
@@ -181,22 +183,27 @@ async function procura() {
     await espera(0); if (eu !== A.vez) return;                   // devolve a tela entre um pedaço e outro
   }
   if (window.DEPURA) console.log('achados ' + dets.map(d => `${d.nome} ${d.score.toFixed(2)}`).join(', '));
-  const mh = Math.round(AW / a); t.width = AW; t.height = mh; tx.imageSmoothingQuality = 'high'; tx.drawImage(cena, 0, 0, AW, mh);
-  const m = mapas(tx.getImageData(0, 0, AW, mh).data, mh, dets.filter(d => d.score > .3)), op = achaFotos(m, dets.filter(d => d.score > .3), temMeio() ? {} : { min: .42, max: .64 });   // sem a 0,5x o zoom é só digital: não fecha tanto
-  for (const q of op) {
-    if (q.quem) q.nome = traduz(COCO, q.quem.nome);
-    if (!cls) continue;
-    const c = miolo(m, q), l = Math.max((c.x1 - c.x0) * W, (c.y1 - c.y0) * h) * 1.15, cx = (c.x0 + c.x1) / 2 * W, cy = (c.y0 + c.y1) / 2 * h;
-    t.width = t.height = 224; tx.drawImage(cena, clamp(cx - l / 2, 0, W - l), clamp(cy - l / 2, 0, h - l), l, l, 0, 0, 224, 224);
-    try {
-      for (const k of cls.classify(t).classifications[0].categories) {
-        const en = (k.categoryName || '').split(',')[0].trim(); if (window.DEPURA) console.log('nome ' + en + ' ' + k.score.toFixed(2));
-        if (EVITA.has(en)) { q.nota -= .2 * k.score; continue; }
-        const pt = traduz(IMAGENET, en); if (pt && k.score > .18) { q.nome ||= pt; q.nota += .15 * k.score; break; }
-      }
-    } catch (e) { console.error(e); cls = null; }
-    await espera(0); if (eu !== A.vez) return;
-  }
+  const mh = Math.round(AW / a), bons = dets.filter(d => d.score > (PESO[d.nome] < 0 ? .3 : .42)); t.width = AW * 2; t.height = mh * 2; tx.imageSmoothingQuality = 'high'; tx.drawImage(cena, 0, 0, t.width, t.height);
+  const m = mapas(tx.getImageData(0, 0, t.width, t.height).data, mh, bons), lim = temMeio() ? {} : { min: .4, max: .62 };   // sem a 0,5x o zoom é só digital: não fecha tanto
+  // o classificador olha a cena em pedaços: é ele que sabe onde está a ponte, o café, a igreja
+  const vistos = [], cats = [];
+  const olhaPedacos = async ps => {
+    let t1 = performance.now();
+    for (const p of ps) {
+      if (!cls) return true;
+      t.width = t.height = 240; tx.drawImage(cena, p.x0 * W, p.y0 * h, (p.x1 - p.x0) * W, (p.y1 - p.y0) * h, 0, 0, 240, 240);
+      try { cats.push(cls.classify(t).classifications[0].categories.map(k => ({ en: (k.categoryName || '').split(',')[0].trim(), score: k.score }))); vistos.push({ ...p }); } catch (e) { console.error(e); cls = null; }
+      if (performance.now() - t1 > 40) { await espera(0); if (eu !== A.vez) return false; t1 = performance.now(); }
+    }
+    resume(cats).forEach((r, i) => Object.assign(vistos[i], r)); return true;
+  };
+  if (!await olhaPedacos(pedacos(a))) return;
+  let op = achaFotos(m, bons, { ...lim, vistos });
+  // segunda passada: em volta das duas melhores, testa vizinhos e fica com o que mostra melhor o assunto
+  const perto = op.slice(0, 2).filter(q => q.visto).flatMap(q => [[0, 0, 1], [.06, 0, 1], [-.06, 0, 1], [0, .06, 1], [0, -.06, 1], [0, 0, .84], [0, 0, 1.18]].map(([dx, dy, k]) => { const f = clamp(q.f * k, lim.min || .24, lim.max || .5), x = clamp((q.x0 + q.x1) / 2 + dx - f / 2, 0, 1 - f), y = clamp((q.y0 + q.y1) / 2 + dy - f / 2, 0, 1 - f); return { x0: x, y0: y, x1: x + f, y1: y + f }; }));
+  if (perto.length) { if (!await olhaPedacos(perto)) return; op = achaFotos(m, bons, { ...lim, vistos }); }
+  for (const q of op) q.nome = q.visto && q.visto.certeza > .22 ? q.visto : q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null;
+  if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
   A.op = op.filter((q, i) => i === 0 || q.nota > op[0].nota - .3).slice(0, 4); A.i = 0; A.g0 = g0; A.d0 = d0;
   const falta = 900 - (performance.now() - A.ini); if (falta > 0) await espera(falta);
@@ -212,8 +219,9 @@ function mira(q) {
 function dicaDe(q) {
   const n = q.nome, o = n ? `${n.art} ${n.nome}` : 'esse canto', ox = q.quem ? ((q.quem.x0 + q.quem.x1) / 2 - q.x0) / q.f : q.cx;
   if (q.lum < 48) return `Luz baixa: chega n${o} e firma o celular`;
+  if (n && CONSTRUCAO.has(n.nome)) return `Segue as linhas d${o} e fecha o quadro`;
   if (n) return ox < .42 ? `Deixa ${o} à esquerda e ignora o resto` : ox > .58 ? `Deixa ${o} à direita e ignora o resto` : `Centraliza ${o} e ignora o resto`;
-  return q.det > .75 ? 'Isola os detalhes e ignora o resto' : 'Fecha nesse canto e limpa a cena';
+  return q.reta > .8 ? 'Usa as linhas e fecha o quadro' : q.det > .75 ? 'Isola os detalhes e ignora o resto' : 'Fecha nesse canto e limpa a cena';
 }
 function passo() {
   let dx = 0, dy = 0;
@@ -329,7 +337,7 @@ const camada = document.createElement('canvas');
 const LIG = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 function cantos(c, x0, y0, x1, y1, q, lw) { c.lineWidth = lw; c.lineCap = c.lineJoin = 'round'; c.beginPath(); for (const [x, y, a, b] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x1, y1, -1, -1], [x0, y1, 1, -1]]) { c.moveTo(x + a * q, y); c.arcTo(x, y, x, y + b * q, q * .45); c.lineTo(x, y + b * q); } c.stroke(); }
 function desenha(agora) {
-  const c = guia.getContext('2d'), w = guia.width, h = guia.height, d = Math.min(devicePixelRatio || 1, 2), mx = w / 2, my = h / 2;
+  const c = guia.getContext('2d'), w = guia.width, h = guia.height, d = Math.min(devicePixelRatio || 1, 3), mx = w / 2, my = h / 2;
   c.clearRect(0, 0, w, h);
   c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = d * .75; c.beginPath();
   for (const t of [1 / 3, 2 / 3]) { c.moveTo(w * t, 0); c.lineTo(w * t, h); c.moveTo(0, h * t); c.lineTo(w, h * t); } c.stroke();
@@ -411,7 +419,7 @@ async function tira(abreEditor = true) {
     const m = await fotoInteira(ref);
     if (m) { const k = m.width / r.vw; c.width = Math.round(r.w * k); c.height = Math.round(r.h * k); c.getContext('2d').drawImage(m, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height); m.close?.(); }
     const n = A.q?.nome?.nome;
-    await editor.guarda(c, { modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
+    await editor.guarda(c, { modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), construcao: CONSTRUCAO.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
     if (abreEditor) await editor.abre();
   } finally { tirando = false; }
 }
@@ -444,7 +452,7 @@ POSES.forEach((p, i) => {
 
 /* ---------- início ---------- */
 function capa() {                                               // uma cena simples com o quadro achado nela
-  const c = $('capa'), r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = r.width * d; c.height = r.height * d;
+  const c = $('capa'), r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3); c.width = r.width * d; c.height = r.height * d;
   const x = c.getContext('2d'), w = c.width, h = c.height, R = (a, b, l, t, k, q = 0) => { x.fillStyle = k; x.beginPath(); x.roundRect(a * w, b * h, l * w, t * h, q * d); x.fill(); };
   x.save(); x.beginPath(); x.roundRect(0, 0, w, h, 20 * d); x.clip(); R(0, 0, 1, 1, '#d8674a'); R(0, .72, 1, .28, '#7d3527'); R(.62, .1, .27, .3, '#f3c9a0'); R(.635, .115, .24, .27, '#8fb9c9'); R(.75, .115, .012, .27, '#f3c9a0');
   R(.06, .6, .88, .035, '#4a1f17'); R(.12, .635, .025, .22, '#4a1f17'); R(.855, .635, .025, .22, '#4a1f17'); R(.62, .49, .035, .11, '#f0ede2', 2); R(.665, .46, .03, .14, '#2f5d62', 2); R(.7, .5, .04, .1, '#f0ede2', 2);

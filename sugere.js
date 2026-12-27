@@ -17,9 +17,10 @@ export function medeCor(d) {
 }
 
 // modo: 0 pessoa, 1 objeto, 2 ambiente
-export function sugereFilme(c, { modo = 2, comida = false } = {}) {
+export function sugereFilme(c, { modo = 2, comida = false, construcao = false } = {}) {
   if (modo === 1 && comida) return { id: 'mesa', por: 'comida e bebida pedem cor viva' };
   if (c.p50 < 52) return { id: c.quente > .2 ? 'cobre' : 'noite', por: 'pouca luz' };
+  if (construcao) return { id: 'cinema', por: 'contraste que marca as linhas' };
   if (c.sat < .1) return c.p98 - c.p2 > 150 ? { id: 'pb', por: 'quase sem cor, o contraste segura a foto' } : { id: 'rolo', por: 'cor apagada, ganha textura' };
   if (c.verde > .32) return { id: 'mato', por: 'muito verde na cena' };
   if (c.azul > .3 && c.p50 > 95) return { id: 'praia', por: 'azul e luz clara' };
@@ -42,12 +43,13 @@ export function sugereEdicao(c, { modo = 2, rosto = null, roll = null, filme = n
   if (ed.luz) feito.push(ed.luz > 0 ? 'mais luz' : 'menos luz');
   if (c.p10 < 26 && !noite) { ed.somb = Math.round(clamp((30 - c.p10) * 1.7, 10, 45)); feito.push('sombras abertas'); }
   if (c.alto > .02) { ed.real = -Math.round(clamp(15 + c.alto * 160, 15, 50)); feito.push('claros mais suaves'); }
+  ed.clar = modo === 0 ? 10 : 42; ed.nit = modo === 0 ? 18 : 40; feito.push('mais definição');
   const faixa = c.p98 - c.p2;
   if (faixa < 165) { ed.con = Math.round(clamp((165 - faixa) * .5, 6, 40)); feito.push('mais contraste'); }
   // luz amarela de lâmpada em cena sem outra cor, ou azulado de sombra. Pôr do sol e comida ficam como estão.
   if (c.desvio > .42 && !['tarde', 'mesa'].includes(filme) && c.p50 < 130 && c.azul < .03 && c.verde < .1) { ed.temp = -Math.round(clamp((c.desvio - .3) * 70, 8, 32)); feito.push('tirei o amarelado'); }
   else if (c.desvio < -.16 && c.azul < .55) { ed.temp = Math.round(clamp((-c.desvio - .08) * 70, 6, 28)); feito.push('esquentei a cor'); }
-  if (c.sat < .24 && c.sat > .07) { ed.sat = modo === 0 ? 10 : 20; feito.push('cor mais viva'); }
+  if (c.sat < .24 && c.sat > .07) { ed.sat = modo === 0 ? 8 : 12; feito.push('cor mais viva'); }
   else if (c.sat > .62) { ed.sat = -14; feito.push('cor mais calma'); }
   if (roll != null && Math.abs(roll) > .6 && Math.abs(roll) < 9) { ed.gira = Math.round(-roll * 10) / 10; feito.push(`endireitei ${Math.abs(ed.gira).toFixed(1).replace('.', ',')}°`); }
   return { ed, feito };

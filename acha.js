@@ -7,7 +7,7 @@ export const PESO = {
   person: -1, tv: -.9, laptop: -.5, 'cell phone': -.6, remote: -.6, toilet: -1, refrigerator: -.4, microwave: -.4, oven: -.3, keyboard: -.4, mouse: -.4,
   'dining table': 0, bed: 0, couch: 0, chair: .25, sink: 0, 'traffic light': 0, handbag: .1, backpack: .1,
   vase: 1, 'potted plant': 1, 'wine glass': .8, cup: .8, bowl: .6, bottle: .5, book: .4, clock: .8, 'teddy bear': .8, cat: 1.4, dog: 1.4, bird: 1.2, horse: 1.2,
-  bicycle: 1, motorcycle: 1, car: .7, boat: 1, bench: .7, umbrella: .8, kite: .8, surfboard: .8, skateboard: .7,
+  bicycle: 1, motorcycle: 1, car: .7, boat: 1, bench: .3, umbrella: .8, kite: .8, surfboard: .8, skateboard: .7,
   pizza: 1, cake: 1, sandwich: .9, donut: .9, 'hot dog': .7, banana: .6, apple: .7, orange: .7,
 };
 
@@ -17,8 +17,29 @@ function integral(a, w, h) {
   return (x0, y0, x1, y1) => s[y1 * (w + 1) + x1] - s[y0 * (w + 1) + x1] - s[y1 * (w + 1) + x0] + s[y0 * (w + 1) + x0];
 }
 
-export function mapas(d, H, dets = []) {
-  const W = AW, N = W * H, c = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+// Linha reta e comprida (ponte, prédio, estante) tem gradiente numa direção só; folha e grama têm em todas.
+function estrutura(g, verde, W2, H2) {
+  const N = W2 * H2, xx = new Float32Array(N), yy = new Float32Array(N), xy = new Float32Array(N);
+  for (let y = 1; y < H2 - 1; y++) for (let x = 1; x < W2 - 1; x++) {
+    const i = y * W2 + x, a = g[i + 1 - W2] + 2 * g[i + 1] + g[i + 1 + W2] - g[i - 1 - W2] - 2 * g[i - 1] - g[i - 1 + W2], b = g[i + W2 - 1] + 2 * g[i + W2] + g[i + W2 + 1] - g[i - W2 - 1] - 2 * g[i - W2] - g[i - W2 + 1], q = Math.min(1, 160 / (Math.hypot(a, b) + 1));
+    xx[i] = a * a * q * q; yy[i] = b * b * q * q; xy[i] = a * b * q * q;
+  }
+  const X = integral(xx, W2, H2), Y = integral(yy, W2, H2), Z = integral(xy, W2, H2), V = integral(verde, W2, H2), w = W2 >> 1, h = H2 >> 1, o = new Float32Array(w * h), R = 6;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.max(0, 2 * x - R), x1 = Math.min(W2, 2 * x + R + 1), y0 = Math.max(0, 2 * y - R), y1 = Math.min(H2, 2 * y + R + 1), n = (x1 - x0) * (y1 - y0), a = X(x0, y0, x1, y1) / n, b = Y(x0, y0, x1, y1) / n, c = Z(x0, y0, x1, y1) / n;
+    const co = Math.sqrt((a - b) ** 2 + 4 * c * c) / (a + b + 200); o[y * w + x] = clamp((co - .3) / .5) * Math.min(1, Math.sqrt(a + b) / 90) * clamp(1 - 1.6 * V(x0, y0, x1, y1) / n);
+  }
+  return o;
+}
+
+// d2: RGBA com o dobro da largura (AW * 2). A estrutura usa o tamanho cheio; o resto, a metade.
+export function mapas(d2, H, dets = []) {
+  const W = AW, N = W * H, W2 = W * 2, H2 = H * 2, d = new Uint8ClampedArray(N * 4), g2 = new Float32Array(W2 * H2), v2 = new Float32Array(W2 * H2);
+  for (let i = 0; i < W2 * H2; i++) { const r = d2[i * 4], g = d2[i * 4 + 1], b = d2[i * 4 + 2]; g2[i] = r * .299 + g * .587 + b * .114; v2[i] = 2 * g - r - b > 16 + .1 * g2[i] ? 1 : 0; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < 3; k++) { const i = (2 * y * W2 + 2 * x) * 4 + k; d[(y * W + x) * 4 + k] = (d2[i] + d2[i + 4] + d2[i + W2 * 4] + d2[i + W2 * 4 + 4]) / 4; }
+  const reta = estrutura(g2, v2, W2, H2), verde = new Float32Array(N), ceu = new Float32Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 2 * y * W2 + 2 * x, k = (y * W + x) * 4; verde[y * W + x] = (v2[i] + v2[i + 1] + v2[i + W2] + v2[i + W2 + 1]) / 4; ceu[y * W + x] = d[k + 2] > 120 && d[k + 2] > d[k] * 1.12 && d[k + 2] >= d[k + 1] * 1.02 ? 1 : 0; }
+  const c = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
   const L = c[0], est = new Float32Array(N), esc = new Float32Array(N), ruim = new Float32Array(N), borda = new Float32Array(N), sal = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; L[i] = r * .299 + g * .587 + b * .114; c[1][i] = r - g; c[2][i] = (r + g) / 2 - b;
@@ -39,11 +60,22 @@ export function mapas(d, H, dets = []) {
     for (let y = Math.max(0, Math.floor(t.y0 * H)); y < Math.min(H, t.y1 * H); y++) for (let x = Math.max(0, Math.floor(t.x0 * W)); x < Math.min(W, t.x1 * W); x++) ruim[y * W + x] = Math.max(ruim[y * W + x], -p);
   }
   for (let i = 0; i < N; i++) { sal[i] *= 1 - ruim[i]; borda[i] *= 1 - ruim[i] * .8; }
-  return { W, H, L, sal, borda, ruim, est, esc };
+  for (let i = 0; i < N; i++) reta[i] *= 1 - ruim[i];
+  return { W, H, L, sal, borda, ruim, est, esc, reta, verde, ceu };
 }
 
-export function achaFotos(m, dets = [], { min = .27, max = .56, quantas = 6 } = {}) {
-  const { W, H } = m, S = integral(m.sal, W, H), B = integral(m.borda, W, H), R = integral(m.ruim, W, H), E = integral(m.est, W, H), D = integral(m.esc, W, H), Lu = integral(m.L, W, H);
+// Pedaços que o classificador vai olhar: dois tamanhos, cobrindo a cena. Cada um também é um quadro possível.
+export function pedacos(asp) {
+  const o = [{ x0: 0, y0: 0, x1: 1, y1: 1 }];
+  for (const [f, nx, ny] of [[.3, 6, 6], [.42, 4, 4]]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = i / (nx - 1) * (1 - f), y = .04 + j / (ny - 1) * (.92 - f); o.push({ x0: x, y0: y, x1: x + f, y1: y + f }); }
+  return o;
+}
+const iou = (a, b) => { const i = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); return i / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - i); };
+
+// vistos: [{x0,y0,x1,y1, bom: {nome, art, peso, certeza} | null, mau: 0..1}] vindo do classificador
+export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quantas = 6 } = {}) {
+  const { W, H } = m, S = integral(m.sal, W, H), B = integral(m.borda, W, H), R = integral(m.ruim, W, H), E = integral(m.est, W, H), D = integral(m.esc, W, H), Lu = integral(m.L, W, H), Re = integral(m.reta, W, H), Ve = integral(m.verde, W, H), Ce = integral(m.ceu, W, H);
+  const tR = Re(0, 0, W, H) / (W * H), tV = Ve(0, 0, W, H) / (W * H);
   const Sx = integral(m.sal.map((v, i) => v * (i % W + .5)), W, H), Sy = integral(m.sal.map((v, i) => v * ((i / W | 0) + .5)), W, H);
   const mS = S(0, 0, W, H) / (W * H) + 1e-3, mB = B(0, 0, W, H) / (W * H) + 1e-3, lista = [];
   const avalia = (x0, y0, f, alvo) => {
@@ -64,8 +96,13 @@ export function achaFotos(m, dets = [], { min = .27, max = .56, quantas = 6 } = 
       if (dentro < .92) continue;
       const v = p * o.score * clamp(area / A / .1, .25, 1); if (v > assunto) { assunto = v; quem = o; }
     }
-    const nota = .27 * inter + .13 * det + .14 * lugar + .16 * limpa + .16 * luz + .3 * Math.min(1, assunto) - .75 * ruim - (y1 > H * .95 ? .08 : 0) - Math.abs(f - .4) * .25 + (alvo ? .02 : 0);
-    lista.push({ x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum });
+    // construção no meio de natureza: linhas fortes puxam, mato e céu vazio empurram
+    const re = Re(x0, y0, x1, y1) / A, reta = clamp(re / .16) * clamp(re / (tR * 1.5 + 1e-3)), mato = Math.max(0, Ve(x0, y0, x1, y1) / A - .25) * clamp((.85 - tV) / .3), vazio = Math.max(0, Ce(x0, y0, x1, y1) / A - .3);
+    const base = .2 * inter + .08 * det + .14 * lugar + .12 * limpa + .14 * luz + (vistos.length ? .1 : .3) * reta + .3 * Math.min(1, assunto) - .3 * mato - .2 * vazio - .75 * ruim - (y1 > H * .95 ? .08 : 0) - Math.abs(f - .3) * .35 + (alvo ? .02 : 0);
+    const q = { x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H }; let sem = 0, mau = 0, visto = null;
+    for (const v of vistos) { const u = iou(q, v); if (u < .35) continue; const k = Math.min(1, u / .75); if (v.bom && v.bom.peso * v.bom.certeza * k > sem) { sem = v.bom.peso * v.bom.certeza * k; visto = v.bom; } mau = Math.max(mau, (v.mau || 0) * k); }
+    const nota = base + .55 * Math.min(1, sem) - .35 * mau;
+    lista.push({ visto, sem, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
   };
   for (let f = min; f <= max + 1e-6; f += (max - min) / 4) { const p = Math.max(2, Math.round(W * .03)); for (let y = 0; y <= H * (1 - f); y += p) for (let x = 0; x <= W * (1 - f); x += p) avalia(x, y, f); }
   // quadros montados em volta de cada assunto conhecido, com ele no centro ou nos terços
@@ -73,6 +110,7 @@ export function achaFotos(m, dets = [], { min = .27, max = .56, quantas = 6 } = 
     const f = clamp(Math.max((o.x1 - o.x0) / enche, (o.y1 - o.y0) / (enche + .12)), min, max), cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
     for (const px of [1 / 3, .5, 2 / 3]) for (const py of [.45, .55, .64]) avalia(clamp(cx - px * f, 0, 1 - f) * W, clamp(cy - py * f, 0, 1 - f) * H, f, o);
   }
+  for (const v of vistos) if (v.bom && v.x1 - v.x0 < .9) for (const [dx, dy, k] of [[0, 0, 1], [.05, 0, 1], [-.05, 0, 1], [0, .05, 1], [0, -.05, 1], [0, 0, .86], [0, 0, 1.15]]) { const f = clamp((v.x1 - v.x0) * k, min, max), cx = (v.x0 + v.x1) / 2 + dx, cy = (v.y0 + v.y1) / 2 + dy; avalia(clamp(cx - f / 2, 0, 1 - f) * W, clamp(cy - f / 2, 0, 1 - f) * H, f, null); }
   lista.sort((a, b) => b.nota - a.nota);
   const top = [];
   for (const c of lista) {
