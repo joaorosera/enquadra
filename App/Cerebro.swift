@@ -174,13 +174,13 @@ final class Cerebro: ObservableObject {
     }
     private func confere(_ q: Quadro, _ sumido: Int, _ nivel: Double?) {
         guard fase == .pronto else { return }; roll = nivel; caixa = q
-        let ex = q.cx - 0.5, ey = q.cy - 0.5, longe = hypot(ex, ey) > 0.09, torto = nivel.map { abs($0) > 2.5 && abs($0) < 30 } ?? false, ok = !longe && !torto
+        let ex = q.cx - 0.5, ey = q.cy - 0.5, longe = hypot(ex, ey) > 0.09, torto = nivel.map { abs($0) > 2.5 && abs($0) < 30 } ?? false, cego = sumido > 90, ok = !longe && !torto && !cego   // sem textura pra conferir: não promete que tá certo
         if ok, !alinhado { aviso.notificationOccurred(.success) }
         if ok != alinhado { alinhado = ok }
         if sumido > 150 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
         if !ok { prontoDesde = 0 } else if prontoDesde == 0 { prontoDesde = agora }
         if tiraSozinho, ok, !jaTirou, conta == nil, agora - prontoDesde > 1 { jaTirou = true; tira() }
-        if longe { diz(abs(ex) > abs(ey) ? "Volta um pouco pra \(ex > 0 ? "direita" : "esquerda")" : "Volta um pouco pra \(ey > 0 ? "baixo" : "cima")", .vivo) } else { diz(torto ? "Endireita o celular e tira" : "Pronto, pode tirar", torto ? .vivo : .bom) }
+        if longe { diz(abs(ex) > abs(ey) ? "Volta um pouco pra \(ex > 0 ? "direita" : "esquerda")" : "Volta um pouco pra \(ey > 0 ? "baixo" : "cima")", .vivo) } else { diz(torto ? "Endireita o celular e tira" : cego ? "Perdi a referência, confere na tela e tira" : "Pronto, pode tirar", torto || cego ? .vivo : .bom) }
     }
 
     // MARK: poses

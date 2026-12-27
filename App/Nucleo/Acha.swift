@@ -40,9 +40,10 @@ public func nomeia(_ q: Quadro, _ vs: [Visto]) -> Nome? {
 
 public struct Candidata: Sendable {
     public var quadro: Quadro, nota: Double, luz: Double, detalhe: Double, media: Double, centroX: Double
-    public var assunto: Achado?, nome: Nome?, tema = 0.0, interesse = 0.0
-    /// Parede e chão vazios não são ideia.
-    public var vale: Bool { tema > 0.2 || assunto != nil || (interesse > 0.25 && detalhe > 0.2) }
+    public var assunto: Achado?, nome: Nome?, tema = 0.0
+    /// Textura de verdade no quadro, descontada a luz: parede e chão lisos ficam bem abaixo de qualquer cena.
+    public var vivo = 0.0
+    public var vale: Bool { vivo > 8.5 || assunto != nil || tema > 0.65 || (tema > 0.2 && vivo > 7.5) }
 }
 
 func limita(_ v: Double, _ a: Double = 0, _ b: Double = 1) -> Double { min(b, max(a, v)) }
@@ -147,7 +148,7 @@ public struct Cena: Sendable {
             let corta = (x0 <= 1 || x1 >= w - 1 ? 1.0 : 0) + (y0 <= 1 || y1 >= h - 1 ? 1.0 : 0)
             let tema = max(sem, v * 0.75) * (1 - 0.3 * corta), piso = tema > 0.22 ? max(base, 0.32) : base
             let nota = 0.6 * piso + 0.95 * min(1, tema) - 0.35 * feio - 0.07 * corta
-            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: v * 0.75 >= sem ? quem : nil, nome: nil, tema: tema, interesse: inter))
+            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: v * 0.75 >= sem ? quem : nil, nome: nil, tema: tema, vivo: B.soma(x0, y0, x1, y1) / A * 120 / (lum + 20)))
         }
         let passo = max(2, Int((Double(w) * 0.03).rounded()))
         for k in 0...4 {

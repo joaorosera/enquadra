@@ -88,7 +88,7 @@ enum Olho {
             }
         }
         top.sort { $0.nota > $1.nota }
-        let corte = Swift.max(0.25, (top.first?.nota ?? 0) - 0.35)          // ideia fraca do lado de uma boa só atrapalha
+        let corte = Swift.max(0.1, (top.first?.nota ?? 0) - 0.35)          // ideia fraca do lado de uma boa só atrapalha
         return top.filter { $0.nota > corte }
     }
 

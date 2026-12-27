@@ -258,7 +258,7 @@ public final class Rastro {
                 let G = Giro(eixo: (-t.1 / f, t.0 / f, 0)), l = pares(antes.p, G, h, 5)
                 if let k = consenso(l.ps, 1.4 / f, max(6, Double(l.vistos) * 0.3)), k.bom.count > (c?.bom.count ?? 0) { c = k; F = Giro(eixo: k.w) * G }
             }
-            if F == nil { let t = anda != nil ? (dx, dy) : embalo ?? (gr?.x ?? 0, gr?.y ?? 0); F = Giro(eixo: (-t.1 / f, t.0 / f, 0)) }
+            if F == nil { let e = embalo ?? (gr?.x ?? 0, gr?.y ?? 0), t = anda != nil ? (dx, dy) : (e.0 * 0.6, e.1 * 0.6); F = Giro(eixo: (-t.1 / f, t.0 / f, 0)) }
             R = F! * R; let o = projeta(F!, mx, my); embalo = (o.0 - mx, o.1 - my)
 
             var ok = c != nil, bateu = false
