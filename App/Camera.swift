@@ -40,10 +40,10 @@ class Camera: NSObject {
         // a câmera "dupla" junta 0,5x e 1x e troca de lente sozinha durante o zoom
         let tipos: [AVCaptureDevice.DeviceType] = frente ? [.builtInTrueDepthCamera, .builtInWideAngleCamera] : [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
         guard let ap = tipos.lazy.compactMap({ AVCaptureDevice.default($0, for: .video, position: frente ? .front : .back) }).first, let entrada = try? AVCaptureDeviceInput(device: ap) else { return false }
-        sessao.beginConfiguration(); defer { sessao.commitConfiguration() }
+        sessao.beginConfiguration()
         sessao.sessionPreset = .photo
         sessao.inputs.forEach(sessao.removeInput)
-        guard sessao.canAddInput(entrada) else { return false }
+        guard sessao.canAddInput(entrada) else { sessao.commitConfiguration(); return false }
         sessao.addInput(entrada)
         if sessao.outputs.isEmpty {
             saidaVideo.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
@@ -53,15 +53,17 @@ class Camera: NSObject {
             if sessao.canAddOutput(saidaFoto) { sessao.addOutput(saidaFoto) }
             saidaFoto.maxPhotoQualityPrioritization = .quality
         }
-        aparelho = ap; self.frente = frente
         um = frente || !ap.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera } ? 1 : CGFloat(truncating: ap.virtualDeviceSwitchOverVideoZoomFactors.first ?? 1)
-        // até 24 MP: mais detalhe sem deixar a edição pesada
-        if let d = ap.activeFormat.supportedMaxPhotoDimensions.filter({ $0.width <= 5800 }).max(by: { $0.width < $1.width }) { saidaFoto.maxPhotoDimensions = d }
+        // o formato da câmera só vale depois do commit: tamanho da foto e zoom vêm daqui pra baixo
         for c in [saidaVideo.connection(with: .video), saidaFoto.connection(with: .video)].compactMap({ $0 }) {
             if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
             if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = frente }
         }
-        try? ap.lockForConfiguration()
+        sessao.commitConfiguration()
+        aparelho = ap; self.frente = frente
+        // até 24 MP: mais detalhe sem deixar a edição pesada
+        if let d = ap.activeFormat.supportedMaxPhotoDimensions.filter({ $0.width <= 5800 }).max(by: { $0.width < $1.width }) { saidaFoto.maxPhotoDimensions = d }
+        guard (try? ap.lockForConfiguration()) != nil else { return true }
         ap.videoZoomFactor = frente ? ap.minAvailableVideoZoomFactor : max(ap.minAvailableVideoZoomFactor, um * 0.5)      // começa aberto: tem mais cena pra procurar
         if ap.isFocusModeSupported(.continuousAutoFocus) { ap.focusMode = .continuousAutoFocus }
         if ap.isExposureModeSupported(.continuousAutoExposure) { ap.exposureMode = .continuousAutoExposure }

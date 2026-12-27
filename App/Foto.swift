@@ -61,7 +61,7 @@ final class Foto: ObservableObject, Identifiable {
         }
         let n = f.grao + a.grao / 100 * 0.14
         if n > 0.003, let ruido = CIFilter.randomGenerator().outputImage {
-            let k = n * 2.4, s = max(1, e.height / 900), m = CIFilter.colorMatrix(); m.inputImage = ruido.transformed(by: CGAffineTransform(scaleX: s, y: s)).cropped(to: e)
+            let k = n * 1.7, s = max(1, e.height / 900), m = CIFilter.colorMatrix(); m.inputImage = ruido.transformed(by: CGAffineTransform(scaleX: s, y: s)).cropped(to: e)
             let x = CIVector(x: k, y: 0, z: 0, w: 0); m.rVector = x; m.gVector = x; m.bVector = x; m.aVector = CIVector(x: 0, y: 0, z: 0, w: 0); m.biasVector = CIVector(x: 0.5 - k / 2, y: 0.5 - k / 2, z: 0.5 - k / 2, w: 1)
             let b = CIFilter.overlayBlendMode(); b.inputImage = m.outputImage; b.backgroundImage = o; o = b.outputImage?.cropped(to: e) ?? o
         }
