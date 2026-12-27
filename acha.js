@@ -11,6 +11,8 @@ export const PESO = {
   pizza: 1, cake: 1, sandwich: .9, donut: .9, 'hot dog': .7, banana: .6, apple: .7, orange: .7,
 };
 
+export const BICHO = new Set(['cat', 'dog', 'bird', 'horse']);           // tem cabeça e se mexe: não pode sair cortado
+
 function integral(a, w, h) {
   const s = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) { let l = 0; for (let x = 0; x < w; x++) { l += a[y * w + x]; s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + l; } }
@@ -104,28 +106,33 @@ export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quan
     // borda limpa: nada importante cortado na beirada
     const t = Math.max(1, Math.round(w * .06)), miolo = S(x0 + t, y0 + t, x1 - t, y1 - t), beira = (s - miolo) / (A - (w - 2 * t) * (h - 2 * t)), limpa = 1 - clamp((beira / (s / A + 1e-3) - .45) / .9);
     const lum = Lu(x0, y0, x1, y1) / A, luz = clamp(1 - Math.abs(lum - 112) / 100) * (1 - clamp(E(x0, y0, x1, y1) / A * 2.5)) * (1 - clamp(D(x0, y0, x1, y1) / A * 1.3 - .15, 0, .8));
-    let assunto = 0, quem = null;
+    let assunto = 0, quem = null, fere = 0;
     for (const o of dets) {
       const p = PESO[o.nome] ?? .2; if (p <= 0) continue;
       const ox0 = o.x0 * W, ox1 = o.x1 * W, oy0 = o.y0 * H, oy1 = o.y1 * H, area = (ox1 - ox0) * (oy1 - oy0);
       const dentro = Math.max(0, Math.min(ox1, x1) - Math.max(ox0, x0)) * Math.max(0, Math.min(oy1, y1) - Math.max(oy0, y0)) / Math.max(1, area);
+      const vivo = BICHO.has(o.nome); if (vivo && dentro > .06 && dentro < .92) fere = Math.max(fere, 1 - dentro);
       if (dentro < .92) continue;
-      const v = p * o.score * clamp(area / A / .1, .25, 1); if (v > assunto) { assunto = v; quem = o; }
+      let v = p * o.score * clamp(area / A / (vivo ? .22 : .1), .25, 1);
+      if (vivo) {                                                // bicho grande no quadro, com folga na beirada e perto do meio
+        const px = ((ox0 + ox1) / 2 - x0) / w, py = ((oy0 + oy1) / 2 - y0) / h, folga = Math.min((ox0 - x0) / w, (x1 - ox1) / w, (oy0 - y0) / h, (y1 - oy1) / h);
+        v *= 1.3 * (1 - clamp((Math.abs(px - .5) - .18) * 2.5, 0, .7)) * (1 - clamp((Math.abs(py - .52) - .1) * 2.5, 0, .7)); fere = Math.max(fere, clamp((.05 - folga) * 5, 0, .3));
+      } if (v > assunto) { assunto = v; quem = o; }
     }
     // construção no meio de natureza: linhas fortes puxam, mato e céu vazio empurram
     const re = Re(x0, y0, x1, y1) / A, reta = clamp(re / .16) * clamp(re / (tR * 1.5 + 1e-3)), mato = Math.max(0, Ve(x0, y0, x1, y1) / A - .25) * clamp((.85 - tV) / .3), vazio = Math.max(0, Ce(x0, y0, x1, y1) / A - .3);
-    const base = .2 * inter + .08 * det + .14 * lugar + .12 * limpa + .14 * luz + (vistos.length ? .1 : .3) * reta + .3 * Math.min(1, assunto) - .3 * mato - .2 * vazio - .75 * ruim - (y1 > H * .95 ? .08 : 0) - Math.abs(f - .3) * .35 + (alvo ? .02 : 0);
+    const base = .2 * inter + .08 * det + .14 * lugar + .12 * limpa + .14 * luz + (vistos.length ? .1 : .3) * reta + .3 * Math.min(1, assunto) - .3 * mato - .2 * vazio - .75 * ruim - (y1 > H * .95 ? .08 : 0) - (quem && BICHO.has(quem.nome) ? 0 : Math.abs(f - .3) * .35) + (alvo ? .02 : 0);
     // saber o que é vale mais que contraste: um relógio reconhecido ganha de um canto chamativo sem assunto
     // na beirada da cena o assunto quase sempre tá cortado
-    const corta = (x0 <= 1 || x1 >= W - 1 ? 1 : 0) + (y0 <= 1 || y1 >= H - 1 ? 1 : 0), tema = Math.max(sem, assunto * .75) * (1 - .3 * corta), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau - .07 * corta;
+    const corta = (x0 <= 1 || x1 >= W - 1 ? 1 : 0) + (y0 <= 1 || y1 >= H - 1 ? 1 : 0), tema = Math.max(sem, assunto * .75) * (1 - .3 * corta), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau - .07 * corta - Math.min(.6, fere * 1.1);
     // textura de verdade, descontada a luz: parede e chão lisos ficam bem abaixo de qualquer cena
     const vivo = B(x0, y0, x1, y1) / A * 120 / (lum + 20);
     lista.push({ visto, sem, vivo, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
   };
   for (let f = min; f <= max + 1e-6; f += (max - min) / 4) { const p = Math.max(2, Math.round(W * .03)); for (let y = 0; y <= H * (1 - f); y += p) for (let x = 0; x <= W * (1 - f); x += p) avalia(x, y, f); }
   // quadros montados em volta de cada assunto conhecido, com ele no centro ou nos terços
-  for (const o of dets) if ((PESO[o.nome] ?? .2) > 0) for (const enche of [.3, .42, .55]) {
-    const f = clamp(Math.max((o.x1 - o.x0) / enche, (o.y1 - o.y0) / (enche + .12)), min, max), cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
+  for (const o of dets) if ((PESO[o.nome] ?? .2) > 0) for (const enche of BICHO.has(o.nome) ? [.42, .55, .68, .8] : [.3, .42, .55]) {
+    const f = clamp(Math.max((o.x1 - o.x0) / enche, (o.y1 - o.y0) / (enche + .12)), min, BICHO.has(o.nome) ? .96 : max), cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
     for (const px of [1 / 3, .5, 2 / 3]) for (const py of [.45, .55, .64]) avalia(clamp(cx - px * f, 0, 1 - f) * W, clamp(cy - py * f, 0, 1 - f) * H, f, o);
   }
   for (const v of vistos) if (v.bom && v.x1 - v.x0 < .9) for (const [dx, dy, k] of [[0, 0, 1], [.05, 0, 1], [-.05, 0, 1], [0, .05, 1], [0, -.05, 1], [0, 0, .86], [0, 0, 1.15]]) { const f = clamp((v.x1 - v.x0) * k, min, max), cx = (v.x0 + v.x1) / 2 + dx, cy = (v.y0 + v.y1) / 2 + dy; avalia(clamp(cx - f / 2, 0, 1 - f) * W, clamp(cy - f / 2, 0, 1 - f) * H, f, null); }

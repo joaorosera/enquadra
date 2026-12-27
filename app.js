@@ -1,5 +1,5 @@
 import { POSES, alvo, coach } from './coach.js';
-import { AW, PESO, mapas, achaFotos, pedacos, nomeia } from './acha.js';
+import { AW, PESO, BICHO, mapas, achaFotos, pedacos, nomeia } from './acha.js';
 import { RW, cinza, criaRastro, salto } from './rastro.js';
 import { COCO, COMIDA, CONSTRUCAO, traduz, resume, bicho } from './nomes.js';
 import { FILMES, criaMotor } from './motor.js';
@@ -159,14 +159,14 @@ function fase(f) {
   $('disparo').classList.toggle('ok', f === 'pronto');
   if (f === 'parado' && !S.poses) frase('Aponta pra cena e toca no botão verde');
 }
-function para() { A.vez++; A.R = A.q = A.marca = A.p = null; fase('parado'); }
+function para() { A.vez++; A.R = A.q = A.marca = A.p = A.mexe = null; fase('parado'); }
 
 async function procura() {
   const eu = ++A.vez; if (S.poses) alternaPoses(); fase('busca'); A.ini = performance.now(); frase('Procurando a foto…', 'viva');
   if (F() > (temMeio() ? .52 : 1.02)) await zoom(temMeio() ? .5 : 1, false);
   if (eu !== A.vez) return;
   let fim = false; const lento = setTimeout(() => { if (!fim && eu === A.vez) frase('Baixando o reconhecimento, só na primeira vez…', 'viva'); }, 2500);
-  const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(9000)]); let cls = temNome;
+  const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(9000)]); let cls = temNome; olheiro = det;
   fim = true; clearTimeout(lento); if (eu !== A.vez) return;
   // foto da cena: tudo abaixo olha pra este mesmo instante
   const a = asp(), W = 1100, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); A.dirAnt = dir; A.marca = null; A.R = novoRastro(olha());     // já segue a cena enquanto procura: o celular não fica parado
@@ -183,7 +183,7 @@ async function procura() {
     } catch (e) { console.error(e); }
     await espera(0); if (eu !== A.vez) return;                   // devolve a tela entre um pedaço e outro
   }
-  if (window.DEPURA) console.log('achados ' + dets.map(d => `${d.nome} ${d.score.toFixed(2)}`).join(', '));
+  if (window.DEPURA) console.log('achados ' + dets.map(d => `${d.nome} ${d.score.toFixed(2)} @${[d.x0,d.y0,d.x1,d.y1].map(v=>v.toFixed(2))}`).join(', '));
   const mh = Math.round(AW / a), bons = dets.filter(d => d.score > (PESO[d.nome] < 0 ? .3 : .42)); t.width = AW * 2; t.height = mh * 2; tx.imageSmoothingQuality = 'high'; tx.drawImage(cena, 0, 0, t.width, t.height);
   const m = mapas(tx.getImageData(0, 0, t.width, t.height).data, mh, bons), lim = temMeio() ? {} : { min: .4, max: .62 };   // sem a 0,5x o zoom é só digital: não fecha tanto
   // o classificador olha a cena em pedaços: é ele que sabe onde está a ponte, o café, a igreja
@@ -215,7 +215,7 @@ async function procura() {
   };
   for (const q of op) q.nome = q.quem && /^(cat|dog)$/.test(q.quem.nome) ? pet(q.quem) : nomeia(q, vistos) || (q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null);
   if (window.DEPURA) console.log('achados vi ' + vistos.length + ' ' + vistos.filter(v => v.bom && v.bom.certeza > .25).map(v => `${v.bom.nome} ${v.bom.certeza.toFixed(2)} @${v.x0.toFixed(2)},${v.y0.toFixed(2)},${(v.x1 - v.x0).toFixed(2)}`).join(' | '));
-  if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
+  if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)} @${q.x0.toFixed(2)},${q.y0.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
   // ideia vazia (parede, chão) não é ideia
   op = op.filter(q => q.nota > .18 && (q.vivo > 8.5 || q.quem || q.sem > .65 || (q.sem > .2 && q.vivo > 7.5)));
@@ -235,7 +235,7 @@ function ideias(cena, W, h) {
 }
 function mira(q) {
   A.jaTirou = false; A.firme = 0; [...$('ideias').children].forEach((b, i) => b.setAttribute('aria-pressed', i === A.i));
-  A.q = A.marca = q; A.R.mira(q); A.p = A.R.caixa(q); A.bom = 0; A.des = null; fase('mira'); frase(dicaDe(q), 'viva');
+  A.q = A.marca = q; A.R.mira(q); A.p = A.R.caixa(q); A.bom = 0; A.des = A.mexe = null; fase('mira'); frase(dicaDe(q), 'viva');
 }
 function dicaDe(q) {
   const n = q.nome, o = n ? `${n.art} ${n.nome}` : 'esse canto', ox = q.quem ? ((q.quem.x0 + q.quem.x1) / 2 - q.x0) / q.f : q.cx;
@@ -249,7 +249,25 @@ const novoRastro = g => criaRastro(g, RW, H(), focal() * RW);
 function passo() {
   let dx = null, dy = null;
   if (dir && A.dirAnt) { const f = focal(); dx = -Math.tan(clamp(volta(dir.giro - A.dirAnt.giro) * Math.cos(dir.alt * RAD), -35, 35) * RAD) * f; dy = Math.tan(clamp(dir.alt - A.dirAnt.alt, -35, 35) * RAD) * f * asp(); }
-  A.dirAnt = dir; A.R.passo(A.g = olha(), dx, dy); return A.p = A.R.caixa(A.marca || { x0: .3, x1: .7, y0: .3, y1: .7 });
+  A.dirAnt = dir; A.R.passo(A.g = olha(), dx, dy); A.p = A.R.caixa(A.marca || { x0: .3, x1: .7, y0: .3, y1: .7 }); seguiBicho();
+  if (A.mexe) { A.mexe.x += (A.mexe.ax - A.mexe.x) * .25; A.mexe.y += (A.mexe.ay - A.mexe.y) * .25; A.p.cx += A.mexe.x; A.p.cy += A.mexe.y; }
+  return A.p;
+}
+// bicho anda: de tempos em tempos acha ele de novo e leva o quadro junto
+const tb = document.createElement('canvas'); let ultBicho = 0, custoB = 0;
+let olheiro = null;                                             // o detector que a busca carregou
+function seguiBicho() {
+  const o = A.q?.quem, agora = performance.now(); if (!olheiro || !o || !BICHO.has(o.nome) || agora - ultBicho < (custoB > 120 ? 1300 : 450)) return; ultBicho = agora;
+  try {
+    copia(tb, 448, Math.round(448 / asp())); const W = tb.width, h = tb.height; let b = null, nota = 0;
+    for (const d of olheiro.detect(tb).detections) {
+      const c = d.categories[0], x = d.boundingBox; if (!BICHO.has(c.categoryName) || c.score < .33) continue;
+      const q = { w: x.width / W, h: x.height / h, cx: (x.originX + x.width / 2) / W, cy: (x.originY + x.height / 2) / h }, n = c.score - Math.hypot(q.cx - A.p.cx, q.cy - A.p.cy) * .5; if (!b || n > nota) { b = q; nota = n; }
+    }
+    custoB = performance.now() - agora; if (!b) return;
+    const w = o.x1 - o.x0, a = o.y1 - o.y0, rx = ((A.q.x0 + A.q.x1) / 2 - (o.x0 + o.x1) / 2) / w, ry = ((A.q.y0 + A.q.y1) / 2 - (o.y0 + o.y1) / 2) / a;
+    A.mexe ||= { x: 0, y: 0 }; A.mexe.ax = clamp(b.cx + rx * b.w - A.p.cx, -.8, .8); A.mexe.ay = clamp(b.cy + ry * b.h - A.p.cy, -.8, .8);
+  } catch (e) { console.error(e); }
 }
 async function segue() {
   const p = passo(), ex = p.cx - .5, ey = p.cy - .5, longe = Math.hypot(ex, ey);
@@ -263,7 +281,7 @@ async function segue() {
       // a mão anda durante o zoom: confere onde caiu e guia pro enquadramento que foi escolhido, não pro centro de agora
       const n = olha(), k = F() / de, s = salto(g, n, RW, H(), k), cx = clamp(.5 + (s ? (p.cx - .5 - s.x) * k : 0), .1, .9), cy = clamp(.5 + (s ? (p.cy - .5 - s.y) * k : 0), .1, .9);
       if (window.DEPURA) console.log('achados salto ' + JSON.stringify(s) + ` ${cx.toFixed(3)} ${cy.toFixed(3)}`);
-      A.marca = { x0: cx - .34, x1: cx + .34, y0: cy - .34, y1: cy + .34 }; A.R = novoRastro(n); A.R.mira(A.marca); A.p = A.R.caixa(A.marca); A.dirAnt = dir; A.des = null; fase('pronto');
+      A.mexe = null; A.marca = { x0: cx - .34, x1: cx + .34, y0: cy - .34, y1: cy + .34 }; A.R = novoRastro(n); A.R.mira(A.marca); A.p = A.R.caixa(A.marca); A.dirAnt = dir; A.des = null; fase('pronto');
     }
   } else if (A.fase === 'pronto') {
     const torto = roll != null && Math.abs(roll) > 2.5 && Math.abs(roll) < 30;
@@ -449,7 +467,7 @@ async function tira(abreEditor = true) {
     const m = await fotoInteira(ref);
     if (m) { const k = m.width / r.vw; c.width = Math.round(r.w * k); c.height = Math.round(r.h * k); c.getContext('2d').drawImage(m, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height); m.close?.(); }
     const n = A.q?.nome?.nome;
-    await editor.guarda(c, { fonte: m ? 'foto do sensor' : 'quadro do vídeo', modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), construcao: CONSTRUCAO.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
+    await editor.guarda(c, { fonte: m ? 'o máximo que o Safari libera' : 'quadro do vídeo', modo: S.poses ? 0 : n ? 1 : 2, comida: COMIDA.has(n), construcao: CONSTRUCAO.has(n), rosto: S.poses ? luz?.rosto : null, roll: pitch > 60 ? null : roll, filme: S.filme < 0 ? null : FILMES[S.filme].id });
     if (abreEditor) await editor.abre();
   } finally { tirando = false; }
 }
