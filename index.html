@@ -30,6 +30,14 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #lentes{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:4px}
 #lentes button{width:44px;height:44px;border-radius:50%;background:rgba(10,11,10,.62);font-size:13px;font-weight:700}
 #lentes [aria-pressed=true]{color:var(--cor)}
+.menu{position:absolute;top:8px;background:rgba(14,16,14,.95);border-radius:16px;padding:6px;display:flex;flex-direction:column;z-index:3}
+#mProp{left:8px;width:132px}#mOpc{right:8px;width:270px}
+.menu button{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:11px;font-weight:600;font-size:15px;color:var(--fraca);text-align:left}
+.menu [aria-pressed=true]{background:var(--painel);color:var(--cor)}.menu span{width:22px;display:grid;place-items:center}.menu span i{border:2px solid currentColor;border-radius:3px;box-sizing:border-box}
+#mOpc button{justify-content:space-between;color:var(--tinta)}#mOpc i{flex:none;width:46px;height:28px;border-radius:14px;background:#3a3f3b;position:relative;transition:background .15s}#mOpc i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+#mOpc [aria-checked=true] i{background:var(--cor)}#mOpc [aria-checked=true] i::after{transform:translateX(18px);background:#10130a}
+#ideias{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:7px}
+#ideias button{border-radius:9px;overflow:hidden;border:2px solid rgba(255,255,255,.55);line-height:0}#ideias canvas{width:46px;height:auto}#ideias [aria-pressed=true]{border-color:var(--cor);border-width:3px}
 #conta{position:absolute;inset:0;display:grid;place-items:center;font-size:130px;font-weight:700;text-shadow:0 2px 24px #0008;pointer-events:none}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #flash.vai{animation:f .35s}@keyframes f{0%{opacity:.9}to{opacity:0}}
@@ -82,12 +90,14 @@ input[type=range]{flex:1;height:40px;accent-color:var(--cor);margin:0;touch-acti
 </head>
 <body>
 <div id="app">
-  <div id="topo"><button id="bProp" aria-label="Proporção">3:4</button><button id="bFilme" aria-pressed="false">Filme: auto</button></div>
+  <div id="topo"><button id="bProp" aria-label="Proporção">3:4</button><button id="bFilme" aria-pressed="false">Filme: auto</button><button id="bOpc" aria-label="Opções"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div>
   <div id="palco"><div id="quadro">
     <canvas id="vista"></canvas><canvas id="guia"></canvas>
     <div id="etiqueta" hidden><span id="etNome"></span><b id="etEstado"></b></div>
     <div id="lentes"><button data-f=".5" hidden>,5x</button><button data-f="1">1x</button><button data-f="2">2x</button>
       <button id="vira" aria-label="Trocar câmera"><svg viewBox="0 0 24 24" style="margin:auto;width:22px;height:22px"><path d="M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4"/></svg></button></div>
+    <div id="ideias" hidden></div>
+    <div class="menu" id="mProp" hidden></div><div class="menu" id="mOpc" hidden></div>
     <div id="conta" hidden></div><div id="flash"></div>
   </div></div>
   <div id="frase" role="status"></div>

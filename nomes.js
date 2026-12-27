@@ -6,7 +6,7 @@ bicycle=bicicleta f; motorcycle=moto f; car=carro; boat=barco; bench=banco; umbr
 pizza=pizza f; cake=bolo; sandwich=sanduíche; donut=rosquinha f; hot dog=cachorro-quente; banana=banana f; apple=maçã f; orange=laranja f; broccoli=brócolis; carrot=cenoura f; train=trem; airplane=avião; bus=ônibus; truck=caminhão; couch=sofá; bed=cama f`);
 export const IMAGENET = lista(`
 radio=rádio; vase=vaso; pot=planta f; flowerpot=planta f; daisy=flor f; rapeseed=flores fp; coffee mug=caneca f; cup=xícara f; espresso=café; coffeepot=cafeteira f; teapot=bule; pitcher=jarra f; goblet=taça f; red wine=vinho; wine bottle=vinho; beer glass=copo de cerveja; beer bottle=cerveja f; water bottle=garrafa f; plate=prato; tray=bandeja f; wooden spoon=colher de pau f; mixing bowl=tigela f; soup bowl=tigela f; frying pan=panela f; wok=panela f; Dutch oven=panela f; caldron=panela f
-analog clock=relógio; wall clock=relógio; digital clock=relógio; grandfather clock=relógio; digital watch=relógio; hourglass=ampulheta f; candle=vela f; table lamp=abajur; lampshade=luminária f; torch=tocha f; spotlight=luz f; jack-o'-lantern=abóbora f
+analog clock=relógio; wall clock=relógio; digital clock=relógio; grandfather clock=relógio; digital watch=relógio; hourglass=ampulheta f; stopwatch=relógio; candle=vela f; table lamp=abajur; lampshade=luminária f; torch=tocha f; spotlight=luz f; jack-o'-lantern=abóbora f
 bookcase=estante f; bookshop=livraria f; library=biblioteca f; book jacket=livro; comic book=quadrinho; china cabinet=cristaleira f; medicine chest=armário; wardrobe=guarda-roupa; chiffonier=cômoda f; desk=mesa f; dining table=mesa f; studio couch=sofá; rocking chair=cadeira de balanço f; folding chair=cadeira f; barber chair=poltrona f; throne=poltrona f; four-poster=cama f; quilt=manta f; pillow=almofada f; window shade=janela f; window screen=janela f; shoji=janela f; doormat=tapete; prayer rug=tapete; theater curtain=cortina f; fire screen=lareira f
 typewriter keyboard=máquina de escrever f; acoustic guitar=violão; electric guitar=guitarra f; banjo=banjo; violin=violino; cello=violoncelo; grand piano=piano; upright=piano; accordion=sanfona f; harmonica=gaita f; drum=tambor; sax=saxofone; trombone=trombone; tape player=toca-fitas; cassette player=toca-fitas; cassette=fita cassete f; CD player=som; loudspeaker=caixa de som f; Polaroid camera=câmera f; reflex camera=câmera f; tripod=tripé; projector=projetor; dial telephone=telefone antigo; pay-phone=orelhão; jukebox=jukebox f
 teddy=ursinho; piggy bank=cofrinho; pinwheel=cata-vento; maraca=chocalho; mask=máscara f; Christmas stocking=meia de Natal f; bell cote=sino; chime=sino dos ventos; pedestal=escultura f; perfume=perfume; lipstick=batom; sunglasses=óculos mp; sunglass=óculos mp; cowboy hat=chapéu; sombrero=chapéu; running shoe=tênis; Loafer=sapato; sandal=sandália f; backpack=mochila f; purse=bolsa f; basketball=bola f; soccer ball=bola f; volleyball=bola f; dumbbell=halter; barbell=barra f
@@ -22,7 +22,7 @@ export function traduz(mapa, en) {
 }
 
 // quanto cada coisa rende como assunto (o resto vale 1)
-const FRACOS = { mesa: .35, sofá: .3, cama: .3, armário: .3, 'guarda-roupa': .25, janela: .4, cortina: .25, tapete: .3, muro: .5, cerca: .45, placa: .4, almofada: .3, manta: .3, vale: .6, penhasco: .7, cadeira: .5, 'caixa de som': .5, livraria: .5, biblioteca: .7, som: .7, prato: .6, tigela: .6, panela: .4, bolsa: .4, mochila: .4, tênis: .6, restaurante: .5, muda: .5 };
+const FRACOS = { mesa: .35, sofá: .3, cama: .3, armário: .3, 'guarda-roupa': .25, janela: .4, cortina: .25, tapete: .3, muro: .5, cerca: .45, placa: .4, almofada: .3, manta: .3, vale: .6, penhasco: .7, cadeira: .5, 'caixa de som': .5, livraria: .5, biblioteca: .7, som: .7, prato: .6, tigela: .6, panela: .4, bolsa: .4, mochila: .4, tênis: .4, sandália: .2, sapato: .4, chapéu: .7, bola: .7, restaurante: .5, muda: .5 };
 const PONTE = new Set(['viaduct', 'suspension bridge', 'steel arch bridge', 'bridge']);
 // cats de cada pedaço -> soma por nome em português; "pier" vira ponte quando a cena tem ponte
 export function resume(lista) {
@@ -35,7 +35,7 @@ export function resume(lista) {
       (soma[t.nome] ||= { ...t, certeza: 0, peso: FRACOS[t.nome] ?? 1 }).certeza += score;
     }
     const b = Object.values(soma).sort((p, q) => q.certeza * q.peso - p.certeza * p.peso)[0];
-    return { bom: b && b.certeza > .15 ? b : null, mau };
+    return { bom: b && b.certeza > .2 ? b : null, mau };
   });
 }
 

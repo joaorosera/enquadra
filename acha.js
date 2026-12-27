@@ -64,24 +64,40 @@ export function mapas(d2, H, dets = []) {
   return { W, H, L, sal, borda, ruim, est, esc, reta, verde, ceu };
 }
 
-// Pedaços que o classificador vai olhar: dois tamanhos, cobrindo a cena. Cada um também é um quadro possível.
+// Pedaços que o classificador vai olhar: três tamanhos, cobrindo a cena. Cada um também é um quadro possível.
 export function pedacos(asp) {
   const o = [{ x0: 0, y0: 0, x1: 1, y1: 1 }];
-  for (const [f, nx, ny] of [[.3, 6, 6], [.42, 4, 4]]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = i / (nx - 1) * (1 - f), y = .04 + j / (ny - 1) * (.92 - f); o.push({ x0: x, y0: y, x1: x + f, y1: y + f }); }
+  for (const [f, nx, ny] of [[.3, 6, 6], [.42, 4, 4], [.22, 7, 8]]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = i / (nx - 1) * (1 - f), y = .04 + j / (ny - 1) * (.92 - f); o.push({ x0: x, y0: y, x1: x + f, y1: y + f }); }
   return o;
 }
 const iou = (a, b) => { const i = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); return i / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - i); };
 
 // vistos: [{x0,y0,x1,y1, bom: {nome, art, peso, certeza} | null, mau: 0..1}] vindo do classificador
+// onde cada assunto está de verdade: centro dos pedaços em que ele aparece, pesado pela certeza
+function lugares(vistos) {
+  const o = {};
+  for (const v of vistos) if (v.bom && v.x1 - v.x0 < .9) { const f = v.x1 - v.x0, k = v.bom.certeza ** 2 / (f * f), a = o[v.bom.nome] ||= { k: 0, x: 0, y: 0, n: 0 }; a.k += k; a.n++; a.x += k * (v.x0 + v.x1) / 2; a.y += k * (v.y0 + v.y1) / 2; }
+  for (const a of Object.values(o)) { a.x /= a.k; a.y /= a.k; }
+  return o;
+}
 export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quantas = 6 } = {}) {
   const { W, H } = m, S = integral(m.sal, W, H), B = integral(m.borda, W, H), R = integral(m.ruim, W, H), E = integral(m.est, W, H), D = integral(m.esc, W, H), Lu = integral(m.L, W, H), Re = integral(m.reta, W, H), Ve = integral(m.verde, W, H), Ce = integral(m.ceu, W, H);
-  const tR = Re(0, 0, W, H) / (W * H), tV = Ve(0, 0, W, H) / (W * H);
+  const onde = lugares(vistos), tR = Re(0, 0, W, H) / (W * H), tV = Ve(0, 0, W, H) / (W * H);
   const Sx = integral(m.sal.map((v, i) => v * (i % W + .5)), W, H), Sy = integral(m.sal.map((v, i) => v * ((i / W | 0) + .5)), W, H);
   const mS = S(0, 0, W, H) / (W * H) + 1e-3, mB = B(0, 0, W, H) / (W * H) + 1e-3, lista = [];
   const avalia = (x0, y0, f, alvo) => {
     const w = Math.round(W * f), h = Math.round(H * f); x0 = Math.round(x0); y0 = Math.round(y0);
     if (x0 < 0 || y0 < 0 || x0 + w > W || y0 + h > H) return;
-    const x1 = x0 + w, y1 = y0 + h, A = w * h, s = S(x0, y0, x1, y1), ruim = R(x0, y0, x1, y1) / A; if (ruim > .45) return;
+    const x1 = x0 + w, y1 = y0 + h, A = w * h, s = S(x0, y0, x1, y1), ruim0 = R(x0, y0, x1, y1) / A;
+    const q = { x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H }; let sem = 0, mau = 0, visto = null;
+    for (const v of vistos) {                                    // assunto visto num pedaço só pode ser engano: vale menos
+      const u = iou(q, v); if (u < .4) continue; const k = clamp((u - .3) / .55);
+      if (v.bom) { const l = onde[v.bom.nome], longe = l ? Math.hypot(l.x - (q.x0 + q.x1) / 2, l.y - (q.y0 + q.y1) / 2) / f : 0, e = v.bom.peso * v.bom.certeza * k * (1 - clamp((longe - .3) * .9, 0, .55)) * (!l || l.n > 2 ? 1 : l.n > 1 ? .85 : .6); if (e > sem) { sem = e; visto = v.bom; } }
+      mau = Math.max(mau, (v.mau || 0) * k);
+    }
+    // braço e perna ficam de fora, a não ser que tenha assunto ali (relógio no pulso, café na mão)
+    if (ruim0 > .45 && sem < .3) return; const ruim = ruim0 * clamp(1 - sem * 2.2);
+   
     const inter = clamp((s / A / mS - .7) / 1.5), det = clamp((B(x0, y0, x1, y1) / A / mB - .5) / 1.4);
     const cx = (Sx(x0, y0, x1, y1) / (s + 1e-3) - x0) / w, cy = (Sy(x0, y0, x1, y1) / (s + 1e-3) - y0) / h;
     const lugar = 1 - clamp(Math.min(...[1 / 3, .5, 2 / 3].map(t => Math.abs(cx - t))) * .8 + Math.abs(cy - .52), 0, .3) / .3;
@@ -99,9 +115,8 @@ export function achaFotos(m, dets = [], { vistos = [], min = .24, max = .5, quan
     // construção no meio de natureza: linhas fortes puxam, mato e céu vazio empurram
     const re = Re(x0, y0, x1, y1) / A, reta = clamp(re / .16) * clamp(re / (tR * 1.5 + 1e-3)), mato = Math.max(0, Ve(x0, y0, x1, y1) / A - .25) * clamp((.85 - tV) / .3), vazio = Math.max(0, Ce(x0, y0, x1, y1) / A - .3);
     const base = .2 * inter + .08 * det + .14 * lugar + .12 * limpa + .14 * luz + (vistos.length ? .1 : .3) * reta + .3 * Math.min(1, assunto) - .3 * mato - .2 * vazio - .75 * ruim - (y1 > H * .95 ? .08 : 0) - Math.abs(f - .3) * .35 + (alvo ? .02 : 0);
-    const q = { x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H }; let sem = 0, mau = 0, visto = null;
-    for (const v of vistos) { const u = iou(q, v); if (u < .35) continue; const k = Math.min(1, u / .75); if (v.bom && v.bom.peso * v.bom.certeza * k > sem) { sem = v.bom.peso * v.bom.certeza * k; visto = v.bom; } mau = Math.max(mau, (v.mau || 0) * k); }
-    const nota = base + .55 * Math.min(1, sem) - .35 * mau;
+    // saber o que é vale mais que contraste: um relógio reconhecido ganha de um canto chamativo sem assunto
+    const tema = Math.max(sem, assunto * .75), nota = .6 * (sem > .22 ? Math.max(base, .32) : base) + .95 * Math.min(1, tema) - .35 * mau;
     lista.push({ visto, sem, x0: x0 / W, y0: y0 / H, x1: x1 / W, y1: y1 / H, nota, f, quem, luz, inter, det, limpa, cx, cy, lum, reta, mato });
   };
   for (let f = min; f <= max + 1e-6; f += (max - min) / 4) { const p = Math.max(2, Math.round(W * .03)); for (let y = 0; y <= H * (1 - f); y += p) for (let x = 0; x <= W * (1 - f); x += p) avalia(x, y, f); }
@@ -126,4 +141,10 @@ export function miolo(m, q) {
   const { W, H, sal } = m, x0 = q.x0 * W | 0, y0 = q.y0 * H | 0, x1 = q.x1 * W | 0, y1 = q.y1 * H | 0, I = integral(sal, W, H), l = Math.max(6, Math.round((x1 - x0) * .55)); let b = null, v = -1;
   for (let y = y0; y + l <= y1; y++) for (let x = x0; x + l <= x1; x++) { const s = I(x, y, x + l, y + l); if (s > v) { v = s; b = { x0: x / W, y0: y / H, x1: (x + l) / W, y1: (y + l) / H }; } }
   return b || q;
+}
+
+// Nome do que está no quadro: vale o que mais pedaços vizinhos concordam, não o palpite de um só.
+export function nomeia(q, vistos) {
+  const o = {}; for (const v of vistos) if (v.bom) { const u = iou(q, v); if (u > .2) (o[v.bom.nome] ||= { t: v.bom, s: 0 }).s += v.bom.certeza * u; }
+  const m = Object.values(o).sort((a, b) => b.s - a.s)[0]; return m && m.s > .28 ? m.t : null;
 }

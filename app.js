@@ -1,5 +1,5 @@
 import { POSES, alvo, coach } from './coach.js';
-import { AW, PESO, mapas, achaFotos, pedacos, miolo } from './acha.js';
+import { AW, PESO, mapas, achaFotos, pedacos, nomeia } from './acha.js';
 import { RW, cinza, criaRastro } from './rastro.js';
 import { COCO, COMIDA, CONSTRUCAO, traduz, resume } from './nomes.js';
 import { FILMES, criaMotor } from './motor.js';
@@ -14,11 +14,11 @@ const MOD = {
 };
 const $ = id => document.getElementById(id), espera = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const video = $('video'), vista = $('vista'), guia = $('guia');
-const PROPS = [['3:4', 3 / 4], ['1:1', 1], ['9:16', 9 / 16]], COR = '#c6f04d';
+const PROPS = [['3:4', 3 / 4], ['4:5', 4 / 5], ['1:1', 1], ['9:16', 9 / 16], ['4:3', 4 / 3], ['16:9', 16 / 9]], COR = '#c6f04d';
 
-const S = { prop: 0, filme: -1, frente: false, poses: false, pose: 1, solo: false, timer: 0, ativo: false };
-try { const g = JSON.parse(localStorage.enquadra2 || '{}'); if (PROPS[g.prop]) S.prop = g.prop; if (FILMES[g.filme]) S.filme = g.filme; } catch {}
-const guardaPref = () => { try { localStorage.enquadra2 = JSON.stringify({ prop: S.prop, filme: S.filme }); } catch {} };
+const S = { prop: 0, filme: -1, frente: false, poses: false, pose: 1, solo: false, timer: 0, ativo: false, grade: true, nivel: true, auto: false };
+try { const g = JSON.parse(localStorage.enquadra3 || '{}'); if (PROPS[g.prop]) S.prop = g.prop; for (const k of ['grade', 'nivel', 'auto']) if (k in g) S[k] = !!g[k]; if (FILMES[g.filme]) S.filme = g.filme; } catch {}
+const guardaPref = () => { try { localStorage.enquadra3 = JSON.stringify({ prop: S.prop, filme: S.filme, grade: S.grade, nivel: S.nivel, auto: S.auto }); } catch {} };
 const asp = () => PROPS[S.prop][1];
 
 /* ---------- câmera, lentes e zoom ----------
@@ -155,6 +155,7 @@ function fase(f) {
   $('achar').classList.toggle('x', x); $('achar').setAttribute('aria-label', f === 'pronto' ? 'Achar outra foto' : x ? 'Cancelar' : 'Achar a foto');
   $('acharIc').setAttribute('d', f === 'pronto' ? 'M20 11a8 8 0 1 0-2 6.500M20 5v6h-6' : x ? 'M6 6l12 12M18 6 6 18' : 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M12 8.500v7M8.500 12h7');
   if (f === 'parado' || f === 'busca') $('etiqueta').hidden = true;
+  $('ideias').hidden = f !== 'mira'; $('lentes').style.visibility = f === 'mira' || f === 'busca' || f === 'zoom' ? 'hidden' : '';
   $('disparo').classList.toggle('ok', f === 'pronto');
   if (f === 'parado' && !S.poses) frase('Aponta pra cena e toca no botão verde');
 }
@@ -168,7 +169,7 @@ async function procura() {
   const det = await Promise.race([modelo('objeto'), espera(20000)]), temNome = await Promise.race([modelo('nome'), espera(9000)]); let cls = temNome;
   fim = true; clearTimeout(lento); if (eu !== A.vez) return;
   // foto da cena: tudo abaixo olha pra este mesmo instante
-  const a = asp(), W = 900, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); const g0 = olha(), d0 = dir;
+  const a = asp(), W = 1100, h = Math.round(W / a), cena = document.createElement('canvas'); copia(cena, W, h); const g0 = olha(), d0 = dir;
   await espera(30);
   const dets = []; const t = document.createElement('canvas'), tx = t.getContext('2d', { willReadFrequently: true });
   if (det) for (const [x, y, l] of [[0, 0, 1], [0, 0, .56], [.44, 0, .56], [0, .3, .56], [.44, .3, .56], [.22, .2, .4]]) {   // a cena inteira e pedaços, pra pegar coisa pequena
@@ -186,11 +187,11 @@ async function procura() {
   const mh = Math.round(AW / a), bons = dets.filter(d => d.score > (PESO[d.nome] < 0 ? .3 : .42)); t.width = AW * 2; t.height = mh * 2; tx.imageSmoothingQuality = 'high'; tx.drawImage(cena, 0, 0, t.width, t.height);
   const m = mapas(tx.getImageData(0, 0, t.width, t.height).data, mh, bons), lim = temMeio() ? {} : { min: .4, max: .62 };   // sem a 0,5x o zoom é só digital: não fecha tanto
   // o classificador olha a cena em pedaços: é ele que sabe onde está a ponte, o café, a igreja
-  const vistos = [], cats = [];
+  const vistos = [], cats = [], LIMITE = window.MP_LIMITE || 3500; let ini = performance.now();   // celular lento: para no tempo e usa o que já viu
   const olhaPedacos = async ps => {
     let t1 = performance.now();
     for (const p of ps) {
-      if (!cls) return true;
+      if (!cls || performance.now() - ini > LIMITE) break;
       t.width = t.height = 240; tx.drawImage(cena, p.x0 * W, p.y0 * h, (p.x1 - p.x0) * W, (p.y1 - p.y0) * h, 0, 0, 240, 240);
       try { cats.push(cls.classify(t).classifications[0].categories.map(k => ({ en: (k.categoryName || '').split(',')[0].trim(), score: k.score }))); vistos.push({ ...p }); } catch (e) { console.error(e); cls = null; }
       if (performance.now() - t1 > 40) { await espera(0); if (eu !== A.vez) return false; t1 = performance.now(); }
@@ -200,18 +201,29 @@ async function procura() {
   if (!await olhaPedacos(pedacos(a))) return;
   let op = achaFotos(m, bons, { ...lim, vistos });
   // segunda passada: em volta das duas melhores, testa vizinhos e fica com o que mostra melhor o assunto
-  const perto = op.slice(0, 2).filter(q => q.visto).flatMap(q => [[0, 0, 1], [.06, 0, 1], [-.06, 0, 1], [0, .06, 1], [0, -.06, 1], [0, 0, .84], [0, 0, 1.18]].map(([dx, dy, k]) => { const f = clamp(q.f * k, lim.min || .24, lim.max || .5), x = clamp((q.x0 + q.x1) / 2 + dx - f / 2, 0, 1 - f), y = clamp((q.y0 + q.y1) / 2 + dy - f / 2, 0, 1 - f); return { x0: x, y0: y, x1: x + f, y1: y + f }; }));
+  const perto = op.filter(q => q.sem > .18).slice(0, 2).flatMap(q => [[0, 0, 1], [.06, 0, 1], [-.06, 0, 1], [0, .06, 1], [0, -.06, 1], [0, 0, .84], [0, 0, 1.18]].map(([dx, dy, k]) => { const f = clamp(q.f * k, lim.min || .24, lim.max || .5), x = clamp((q.x0 + q.x1) / 2 + dx - f / 2, 0, 1 - f), y = clamp((q.y0 + q.y1) / 2 + dy - f / 2, 0, 1 - f); return { x0: x, y0: y, x1: x + f, y1: y + f }; }));
+  ini = performance.now() - 2000;
   if (perto.length) { if (!await olhaPedacos(perto)) return; op = achaFotos(m, bons, { ...lim, vistos }); }
-  for (const q of op) q.nome = q.visto && q.visto.certeza > .22 ? q.visto : q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null;
+  for (const q of op) q.nome = nomeia(q, vistos) || (q.quem && q.quem.score > .5 ? traduz(COCO, q.quem.nome) : null);
+  if (window.DEPURA) console.log('achados vi ' + vistos.length + ' ' + vistos.filter(v => v.bom && v.bom.certeza > .25).map(v => `${v.bom.nome} ${v.bom.certeza.toFixed(2)} @${v.x0.toFixed(2)},${v.y0.toFixed(2)},${(v.x1 - v.x0).toFixed(2)}`).join(' | '));
   if (window.DEPURA) console.log('achados op ' + op.map(q => `${q.nome?.nome} ${q.nota.toFixed(2)} f${q.f.toFixed(2)}`).join(', '));
   op.sort((x, y) => y.nota - x.nota);
-  A.op = op.filter((q, i) => i === 0 || q.nota > op[0].nota - .3).slice(0, 4); A.i = 0; A.g0 = g0; A.d0 = d0;
+  A.op = op.filter((q, i) => i === 0 || q.nota > op[0].nota - .3).slice(0, 3); A.i = 0; A.g0 = g0; A.d0 = d0; ideias(cena, W, h);
   const falta = 900 - (performance.now() - A.ini); if (falta > 0) await espera(falta);
   if (eu !== A.vez) return;
-  if (!A.op.length || A.op[0].nota < .3) { fase('parado'); frase('Não achei nada forte aqui. Muda o ângulo e tenta de novo', 'viva'); return; }
+  if (!A.op.length || A.op[0].nota < .18) { fase('parado'); frase('Não achei nada forte aqui. Muda o ângulo e tenta de novo', 'viva'); return; }
   mira(A.op[0]);
 }
+// até 3 fotos diferentes da mesma cena, pra escolher
+function ideias(cena, W, h) {
+  $('ideias').replaceChildren(...(A.op.length > 1 ? A.op : []).map((q, i) => {
+    const b = document.createElement('button'), c = document.createElement('canvas'), a = asp(); c.width = 132; c.height = Math.round(132 / a);
+    c.getContext('2d').drawImage(cena, q.x0 * W, q.y0 * h, (q.x1 - q.x0) * W, (q.y1 - q.y0) * h, 0, 0, c.width, c.height);
+    b.setAttribute('aria-label', 'Ideia ' + (i + 1) + ': ' + nomeDe(q)); b.append(c); b.onclick = () => { if (A.fase === 'mira') { A.i = i; mira(A.op[i]); } }; return b;
+  }));
+}
 function mira(q) {
+  A.jaTirou = false; A.firme = 0; [...$('ideias').children].forEach((b, i) => b.setAttribute('aria-pressed', i === A.i));
   A.q = q; A.R = criaRastro(A.g0, RW, H(), q); A.dirAnt = A.d0; A.bom = 0; A.des = null; fase('mira');
   for (let k = 0; k < 2; k++) passo();                          // alcança o que o celular andou durante a busca
   frase(dicaDe(q), 'viva');
@@ -244,6 +256,8 @@ async function segue() {
   } else if (A.fase === 'pronto') {
     const torto = roll != null && Math.abs(roll) > 2.5 && Math.abs(roll) < 30;
     A.ok = longe < .09 && !torto;
+    A.firme = A.ok ? (A.firme || performance.now()) : 0;
+    if (S.auto && A.ok && !A.jaTirou && !contando && performance.now() - A.firme > 1100) { A.jaTirou = true; tira(); return; }
     if (longe >= .09) frase(Math.abs(ex) > Math.abs(ey) ? `Volta um pouco pra ${ex > 0 ? 'direita' : 'esquerda'}` : `Volta um pouco pra ${ey > 0 ? 'baixo' : 'cima'}`, 'viva');
     else frase(torto ? 'Endireita o celular e tira' : 'Pronto, pode tirar', torto ? 'viva' : 'boa');
     $('disparo').classList.toggle('ok', A.ok);
@@ -340,7 +354,7 @@ function desenha(agora) {
   const c = guia.getContext('2d'), w = guia.width, h = guia.height, d = Math.min(devicePixelRatio || 1, 3), mx = w / 2, my = h / 2;
   c.clearRect(0, 0, w, h);
   c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = d * .75; c.beginPath();
-  for (const t of [1 / 3, 2 / 3]) { c.moveTo(w * t, 0); c.lineTo(w * t, h); c.moveTo(0, h * t); c.lineTo(w, h * t); } c.stroke();
+  if (S.grade) for (const t of [1 / 3, 2 / 3]) { c.moveTo(w * t, 0); c.lineTo(w * t, h); c.moveTo(0, h * t); c.lineTo(w, h * t); } c.stroke();
   const et = $('etiqueta');
   if (S.poses) {
     const ok = result?.pronto;
@@ -374,7 +388,7 @@ function desenha(agora) {
     if (A.ok) cantos(c, 5 * d, 5 * d, w - 5 * d, h - 5 * d, 26 * d, 4 * d);
     $('etNome').textContent = nomeDe(A.q); $('etEstado').textContent = A.ok ? 'pronto' : 'ajusta'; et.hidden = false; et.style.transform = `translate(${w / d / 2 - et.offsetWidth / 2}px,14px)`;
   }
-  if (roll != null && Math.abs(roll) < 30 && A.fase !== 'busca') {                    // nível
+  if (S.nivel && roll != null && Math.abs(roll) < 30 && A.fase !== 'busca') {                    // nível
     const L = w * .13, bom = Math.abs(roll) < 1.2; c.save(); c.translate(mx, my); c.lineCap = 'round'; c.lineWidth = 1.6 * d; c.strokeStyle = 'rgba(255,255,255,.7)'; c.beginPath(); for (const s of [-1, 1]) { c.moveTo(s * L * 1.55, 0); c.lineTo(s * L * 1.2, 0); } c.stroke();
     c.rotate((bom ? 0 : roll) * RAD); c.strokeStyle = bom ? COR : '#fff'; c.beginPath(); for (const s of [-1, 1]) { c.moveTo(s * L * 1.12, 0); c.lineTo(s * L * .42, 0); } c.stroke(); c.restore();
   }
@@ -429,6 +443,7 @@ const marca = (id, v) => $(id).setAttribute('aria-pressed', !!v);
 function controles() {
   marca('bPoses', S.poses); marca('bSolo', S.solo); marca('bTimer', S.timer); $('poses').hidden = !S.poses;
   $('bTimer').lastElementChild.textContent = S.timer ? S.timer + ' s' : 'Timer'; $('bProp').textContent = PROPS[S.prop][0]; $('bFilme').textContent = 'Filme: ' + (S.filme < 0 ? 'auto' : FILMES[S.filme].nome); marca('bFilme', !$('filmes').hidden);
+  [...$('mProp').children].forEach((b, i) => b.setAttribute('aria-pressed', i === S.prop)); [...$('mOpc').children].forEach(b => b.setAttribute('aria-checked', S[b.dataset.k]));
   [...$('poses').querySelectorAll('[data-i]')].forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === S.pose)); [...$('filmes').children].forEach((b, i) => b.setAttribute('aria-pressed', i === S.filme + 1));
   guardaPref();
 }
@@ -438,7 +453,12 @@ $('disparo').onclick = () => { if (contando) return paraContagem(); if (S.timer)
 $('bTimer').onclick = () => { S.timer = { 0: 3, 3: 10, 10: 0 }[S.timer]; paraContagem(); controles(); };
 $('bPoses').onclick = alternaPoses;
 $('bSolo').onclick = () => { S.solo = !S.solo; if (S.solo) { folga = performance.now() + 3000; fala('Apoia o celular e entra no quadro', true); } else { paraContagem(); window.speechSynthesis?.cancel(); } controles(); };
-$('bProp').onclick = () => { S.prop = (S.prop + 1) % PROPS.length; if (!S.poses) para(); controles(); ajusta(); };
+const fechaMenus = () => { $('mProp').hidden = $('mOpc').hidden = true; };
+$('bProp').onclick = () => { const v = $('mProp').hidden; fechaMenus(); $('mProp').hidden = !v; };
+$('bOpc').onclick = () => { const v = $('mOpc').hidden; fechaMenus(); $('mOpc').hidden = !v; };
+$('guia').onclick = fechaMenus;
+PROPS.forEach(([n, a], i) => { const b = document.createElement('button'), d = document.createElement('i'); d.style.cssText = `width:${a < 1 ? 20 * a : 20}px;height:${a < 1 ? 20 : 20 / a}px`; const c = document.createElement('span'); c.append(d); b.append(c, n); b.onclick = () => { S.prop = i; fechaMenus(); if (!S.poses) para(); controles(); ajusta(); }; $('mProp').append(b); });
+for (const [k, n] of [['grade', 'Grade'], ['nivel', 'Nível'], ['auto', 'Tirar sozinho quando alinhar']]) { const b = document.createElement('button'); b.dataset.k = k; b.setAttribute('role', 'switch'); b.append(n, document.createElement('i')); b.onclick = () => { S[k] = !S[k]; controles(); }; $('mOpc').append(b); }
 $('bFilme').onclick = () => { $('filmes').hidden = !$('filmes').hidden; controles(); ajusta(); };
 $('vira').onclick = async () => { if (trocando || zoomando) return; paraContagem(); S.frente = !S.frente; if (!S.poses) para(); try { await abreCamera(); } catch (e) { falhou(e); } };
 document.querySelectorAll('#lentes [data-f]').forEach(b => b.onclick = () => { if (!S.poses) para(); zoom(+b.dataset.f).catch(falhou); });
