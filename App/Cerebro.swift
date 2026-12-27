@@ -50,14 +50,13 @@ final class Cerebro: ObservableObject {
     let sensores = Sensores()
 
     // só a fila de vídeo mexe daqui pra baixo
-    private var rastro: Rastro?, querCena: ((CGImage?, [Float], [UInt8]) -> Void)?, ultimo = 0.0, estavel = 0, modo = Fase.parado, modoPoses = false, aspV = 0.75, desvio = (0.0, 0.0)
+    private var rastro: Rastro?, querCena: ((CGImage?, [Float], [UInt8]) -> Void)?, ultimo = 0.0, estavel = 0, modo = Fase.parado, modoPoses = false, aspV = 0.75, marca = Quadro(0.16, 0.16, 0.84, 0.84), largada: (g: [Float], q: Quadro, zoom: Double)?
     // só a principal
-    private var vez = 0, opcoes: [Olho.Foto] = [], qual = 0, atual: Olho.Foto?, cenaG: [Float] = [], candidata = "", desde = 0.0, firme = 0.0, folga = 0.0
+    private var vez = 0, opcoes: [Olho.Foto] = [], qual = 0, atual: Olho.Foto?, candidata = "", desde = 0.0, firme = 0.0, folga = 0.0
     private let olhar = DispatchQueue(label: "enquadra.olho", qos: .userInitiated), voz = AVSpeechSynthesizer(); private var falado = "", falouEm = 0.0
     private let toque = UIImpactFeedbackGenerator(style: .medium), aviso = UINotificationFeedbackGenerator()
 
     private var agora: Double { CACurrentMediaTime() }
-    private var altura: Int { Int((Double(Rastro.largura) / asp).rounded()) }
 
     func comeca() {
         Task { @MainActor in
@@ -67,7 +66,7 @@ final class Cerebro: ObservableObject {
             #if targetEnvironment(simulator)
             let f = camera as! CameraFalsa
             f.aoVer = { [weak self] in self?.falsa = $0 }
-            f.puxa = { [weak self] in guard let s = self, s.fase == .mira else { return nil }; return (s.caixa.cx - 0.5, s.caixa.cy - 0.5) }
+            f.puxa = { [weak self] in guard let s = self, s.fase == .mira || s.fase == .pronto else { return nil }; return (s.caixa.cx - 0.5, s.caixa.cy - 0.5) }
             #endif
             abre()
         }
@@ -89,15 +88,15 @@ final class Cerebro: ObservableObject {
             guard eu == vez else { return }
             let a = asp, meio = zoomMin < 0.9
             camera.filaVideo.async { self.querCena = { cg, g, _ in
-                _ = self.sensores.giro()                              // a partir daqui conta quanto o celular andou durante a busca
+                _ = self.sensores.giro(); self.rastro = self.novoRastro(g)      // já segue a cena enquanto procura: o celular não fica parado
                 self.olhar.async {
                     let t0 = CACurrentMediaTime(), r = cg.map { Olho.procura($0, asp: a, min: meio ? 0.24 : 0.4, max: meio ? 0.5 : 0.62) } ?? []
                     DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 0.7 - (CACurrentMediaTime() - t0))) {
                         guard eu == self.vez else { return }
-                        guard let p = r.first, p.nota > 0.1 else { self.muda(.parado); self.diz("Não achei nada forte aqui. Muda o ângulo e tenta de novo", .vivo); return }
+                        guard let p = r.first else { self.para(); self.diz("Aqui não tem foto boa. Mostra mais do lugar ou chega perto de algo", .vivo); return }
                         self.opcoes = r; self.qual = 0; self.ideia = 0
                         self.ideias = r.count < 2 ? [] : r.compactMap { f in cg?.cropping(to: CGRect(x: f.quadro.x0 * Double(cg!.width), y: f.quadro.y0 * Double(cg!.height), width: f.quadro.w * Double(cg!.width), height: f.quadro.h * Double(cg!.height))).map { UIImage(cgImage: $0) } }
-                        self.cenaG = g; self.mira(p, novo: true)
+                        self.mira(p, novo: true)
                     }
                 }
             } }
@@ -109,13 +108,13 @@ final class Cerebro: ObservableObject {
     func escolhe(_ i: Int) { guard fase == .mira, i < opcoes.count, opcoes.count > 1, i != qual else { return }; qual = i; ideia = i; toque.impactOccurred(intensity: 0.5); mira(opcoes[qual], novo: false) }
 
     private func mira(_ f: Olho.Foto, novo: Bool) {
-        atual = f; nome = f.nome?.nome ?? "melhor ângulo"; prontoDesde = 0; jaTirou = false; let g = cenaG, h = altura, onde = novo ? nil : deslocada(f.quadro)
-        caixa = onde ?? f.quadro
-        camera.filaVideo.async { [self] in rastro = Rastro(g, Rastro.largura, h, f.quadro, base: onde) }
+        atual = f; nome = f.nome?.nome ?? "melhor ângulo"; prontoDesde = 0; jaTirou = false; if novo { caixa = f.quadro }
+        camera.filaVideo.async { [self] in marca = f.quadro; rastro?.mira(marca); let q = rastro?.caixa(marca) ?? marca; DispatchQueue.main.async { self.caixa = q } }
         muda(.mira); diz(dica(f), .vivo); toque.impactOccurred()
     }
-    private var ancora: (Quadro, Quadro)?                              // onde a opção anterior nasceu e onde está agora
-    private func deslocada(_ q: Quadro) -> Quadro? { ancora.map { a, b in let k = b.w / a.w, cx = b.cx + (q.cx - a.cx) * k, cy = b.cy + (q.cy - a.cy) * k; return Quadro(cx - q.w * k / 2, cy - q.h * k / 2, cx + q.w * k / 2, cy + q.h * k / 2) } }
+    /// Distância focal em larguras de tela, pela lente em uso.
+    private var focal: Double { 26 * camera.zoom / (25.96 * min(1, aspV / 0.75)) }
+    private func novoRastro(_ g: [Float]) -> Rastro { Rastro(g, Rastro.largura, g.count / Rastro.largura, foco: focal * Double(Rastro.largura)) }
 
     private func dica(_ f: Olho.Foto) -> String {
         if let n = f.nome {
@@ -128,12 +127,10 @@ final class Cerebro: ObservableObject {
     }
 
     private func aproxima() {
-        guard let f = atual else { return }; let eu = vez, alvo = camera.zoom / caixa.w; muda(.zoom); toque.impactOccurred(intensity: 0.8)
+        guard let f = atual else { return }; let eu = vez, alvo = min(3, camera.zoom / caixa.w); muda(.zoom); toque.impactOccurred(intensity: 0.8)
         camera.vai(alvo) { [self] in
             guard eu == vez else { return }; zoom = camera.zoom
-            // procura o miolo da foto escolhida no centro da imagem nova
-            let q = f.quadro, m = Quadro(q.x0 + q.w * 0.16, q.y0 + q.h * 0.16, q.x1 - q.w * 0.16, q.y1 - q.h * 0.16), g = cenaG, h = altura
-            camera.filaVideo.async { _ = self.sensores.giro(); self.rastro = Rastro(g, Rastro.largura, h, m, base: Quadro(0.16, 0.16, 0.84, 0.84)); self.recomeca = true }
+            let q = f.quadro; camera.filaVideo.async { self.recomeca = true }
             camera.foca(min(0.95, max(0.05, (f.foco.cx - q.x0) / q.w)), min(0.95, max(0.05, (f.foco.cy - q.y0) / q.h)))
             muda(.pronto); diz("Quase, firma a mão", .vivo)
         }
@@ -146,23 +143,33 @@ final class Cerebro: ObservableObject {
         let a = aspV, W = Rastro.largura, H = Int((Double(W) / a).rounded()), t = CACurrentMediaTime()
         if let q = querCena { querCena = nil; let d = Imagem.reduz(b, asp: a, w: W, h: H); q(Imagem.cena(b, asp: a), Imagem.cinza(d), d); return }
         if modoPoses { guard t - ultimo > 0.07 else { return }; ultimo = t; olhaPose(b, a); return }
-        guard modo == .mira || modo == .pronto, let r = rastro else { if t - ultimo > 0.1 { ultimo = t; let v = sensores.roll; DispatchQueue.main.async { self.roll = v } }; return }
+        guard modo == .busca || modo == .mira || modo == .pronto, var r = rastro else { if t - ultimo > 0.1 { ultimo = t; let v = sensores.roll; DispatchQueue.main.async { self.roll = v } }; return }
         guard t - ultimo > 0.03 else { return }; ultimo = t
-        let g = Imagem.cinza(Imagem.reduz(b, asp: a, w: W, h: H)), v = sensores.giro(), f = 26 * camera.zoom, lx = 25.96 * min(1, a / 0.75), lx2 = f / lx   // graus viram fração do quadro pela lente em uso
+        let g = Imagem.cinza(Imagem.reduz(b, asp: a, w: W, h: H)), v = sensores.giro()
         let pronto = modo == .pronto, frente = camera.frente
-        let p = r.passo(g, dx: frente ? 0 : -tan(min(0.6, max(-0.6, v.x))) * lx2, dy: frente ? 0 : tan(min(0.6, max(-0.6, v.y))) * lx2 * a)
-        if recomeca { recomeca = false; if r.perdido > 0 { rastro = Rastro(g, W, H, Quadro(0.16, 0.16, 0.84, 0.84)) } }                        // a lente mudou demais a cena: vale o centro de agora
+        if pronto, recomeca {
+            // a mão anda durante o zoom: confere onde caiu e guia pro enquadramento que foi escolhido, não pro centro de agora
+            recomeca = false; var cx = 0.5, cy = 0.5
+            if let l = largada, l.g.count == g.count, let s = Rastro.salto(l.g, g, W, H, camera.zoom / l.zoom) { let k = camera.zoom / l.zoom; cx = limita(0.5 + (l.q.cx - 0.5 - s.x) * k, 0.1, 0.9); cy = limita(0.5 + (l.q.cy - 0.5 - s.y) * k, 0.1, 0.9) }
+            marca = Quadro(cx - 0.34, cy - 0.34, cx + 0.34, cy + 0.34); r = novoRastro(g); r.mira(marca); rastro = r
+        } else {
+            let fx = tan(limita(v.x, -0.6, 0.6)) * focal, fy = tan(limita(v.y, -0.6, 0.6)) * focal * a                      // graus viram fração do quadro pela lente em uso
+            r.passo(g, anda: frente ? nil : (-fx, fy))
+        }
+        if modo == .busca { return }
+        let p = r.caixa(marca)
         let certo = abs(p.cx - 0.5) < 0.05 && abs(p.cy - 0.5) < 0.05 && r.perdido < 3; estavel = certo ? estavel + 1 : 0
-        let chegou = estavel > 3, sumido = r.perdido, nivel = sensores.roll, q = Quadro(p.cx - p.w / 2, p.cy - p.h / 2, p.cx + p.w / 2, p.cy + p.h / 2)
+        let chegou = estavel > 3, sumido = r.perdido, nivel = sensores.roll, q = p
+        if chegou, !pronto { largada = (g, p, camera.zoom) }
         DispatchQueue.main.async { pronto ? self.confere(q, sumido, nivel) : self.segue(q, chegou, sumido, nivel) }
     }
     private func segue(_ q: Quadro, _ chegou: Bool, _ sumido: Int, _ nivel: Double?) {
         guard fase == .mira, let f = atual else { return }; roll = nivel; let k = 0.55
         caixa = Quadro(caixa.x0 + (q.x0 - caixa.x0) * k, caixa.y0 + (q.y0 - caixa.y0) * k, caixa.x1 + (q.x1 - caixa.x1) * k, caixa.y1 + (q.y1 - caixa.y1) * k)
-        ancora = (f.quadro, q)
-        if sumido > 90 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
+        if sumido > 150 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
         let perto = hypot(q.cx - 0.5, q.cy - 0.5) < 0.07; if perto != alinhado { alinhado = perto; if perto { toque.impactOccurred(intensity: 0.7) } }
-        diz(sumido > 12 ? "Volta devagar pro ponto" : dica(f), .vivo)
+        let ex = q.cx - 0.5, ey = q.cy - 0.5, fora = max(abs(ex), abs(ey)) > 0.55
+        if sumido > 15 { diz("Mais devagar, volta pro ponto", .vivo) } else if fora { diz(abs(ex) > abs(ey) ? "Vira pra \(ex > 0 ? "direita" : "esquerda")" : "Inclina pra \(ey > 0 ? "baixo" : "cima")", .vivo) } else { diz(dica(f), .vivo) }
         if chegou { aproxima() }
     }
     private func confere(_ q: Quadro, _ sumido: Int, _ nivel: Double?) {
@@ -170,7 +177,7 @@ final class Cerebro: ObservableObject {
         let ex = q.cx - 0.5, ey = q.cy - 0.5, longe = hypot(ex, ey) > 0.09, torto = nivel.map { abs($0) > 2.5 && abs($0) < 30 } ?? false, ok = !longe && !torto
         if ok, !alinhado { aviso.notificationOccurred(.success) }
         if ok != alinhado { alinhado = ok }
-        if sumido > 90 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
+        if sumido > 150 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
         if !ok { prontoDesde = 0 } else if prontoDesde == 0 { prontoDesde = agora }
         if tiraSozinho, ok, !jaTirou, conta == nil, agora - prontoDesde > 1 { jaTirou = true; tira() }
         if longe { diz(abs(ex) > abs(ey) ? "Volta um pouco pra \(ex > 0 ? "direita" : "esquerda")" : "Volta um pouco pra \(ey > 0 ? "baixo" : "cima")", .vivo) } else { diz(torto ? "Endireita o celular e tira" : "Pronto, pode tirar", torto ? .vivo : .bom) }

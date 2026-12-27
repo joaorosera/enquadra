@@ -6,7 +6,7 @@ import UIKit
 /// No simulador não existe câmera: uma cena desenhada anda na frente da "lente" e segue o quadro sozinha.
 final class CameraFalsa: Camera {
     private let cena = CIImage(image: UIImage(named: "cena.jpg") ?? UIImage())!, ctx = CIContext()
-    private var centro = CGPoint(x: 0.5, y: 0.55), z = 0.5, relogio: Timer?
+    private var yaw: CGFloat = 0, pitch: CGFloat = 0, z = 0.5, relogio: Timer?
     var aoVer: ((CGImage) -> Void)?, puxa: (() -> (Double, Double)?)?
     override var zoom: Double { z }
     override var zoomMin: Double { 0.5 }
@@ -23,12 +23,20 @@ final class CameraFalsa: Camera {
         let c = visivel(1200); exposta(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { fim(UIImage(cgImage: c).jpegData(compressionQuality: 0.95), 1) }
     }
     private func visivel(_ lado: CGFloat) -> CGImage {
-        let e = cena.extent, w = e.width * 0.8 * 0.5 / z, h = w * 4 / 3, x = min(e.width - w, max(0, centro.x * e.width - w / 2)), y = min(e.height - h, max(0, (1 - centro.y) * e.height - h / 2))
-        let c = cena.cropped(to: CGRect(x: x, y: y, width: w, height: h)).transformed(by: CGAffineTransform(translationX: -x, y: -y)).transformed(by: CGAffineTransform(scaleX: lado / w, y: lado / w))
-        return ctx.createCGImage(c, from: CGRect(x: 0, y: 0, width: lado, height: (lado * 4 / 3).rounded()))!
+        // gira como um celular de verdade: cada canto da tela é uma direção, projetada na cena
+        let e = cena.extent, alto = (lado * 4 / 3).rounded(), meia = e.width * 0.4, f = CGFloat(z)
+        func canto(_ u: CGFloat, _ v: CGFloat) -> CIVector {
+            var x = u / f, y = v * 4 / 3 / f, k: CGFloat = 1
+            (y, k) = (y * cos(pitch) + k * sin(pitch), k * cos(pitch) - y * sin(pitch))
+            (x, k) = (x * cos(yaw) + k * sin(yaw), k * cos(yaw) - x * sin(yaw))
+            return CIVector(x: e.midX + x / k * meia, y: e.height * 0.45 - y / k * meia)
+        }
+        let c = cena.clampedToExtent().applyingFilter("CIPerspectiveCorrection", parameters: ["inputTopLeft": canto(-0.5, -0.5), "inputTopRight": canto(0.5, -0.5), "inputBottomLeft": canto(-0.5, 0.5), "inputBottomRight": canto(0.5, 0.5)])
+        let r = c.extent, p = c.transformed(by: CGAffineTransform(translationX: -r.minX, y: -r.minY)).transformed(by: CGAffineTransform(scaleX: lado / r.width, y: alto / r.height))
+        return ctx.createCGImage(p, from: CGRect(x: 0, y: 0, width: lado, height: alto))!
     }
     private func quadro() {
-        if let (dx, dy) = puxa?() { let k = 0.8 * 0.5 / z * 0.07; centro.x += dx * k; centro.y += dy * k * 1.0 }
+        if let (dx, dy) = puxa?() { yaw += CGFloat(atan(dx / z)) * 0.1; pitch += CGFloat(atan(dy * 4 / 3 / z)) * 0.1 }
         let c = visivel(480); aoVer?(c); var b: CVPixelBuffer?
         CVPixelBufferCreate(nil, 480, 640, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
         guard let b else { return }; ctx.render(CIImage(cgImage: c), to: b); filaVideo.async { self.aoQuadro?(b) }

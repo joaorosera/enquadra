@@ -67,6 +67,8 @@ enum Olho {
         }
         if !perto.isEmpty { vistos += olha(perto, ate: 3.2); cs = c.fotos(achados, vistos: vistos, min: menor, max: maior, quantas: 9) }
 
+        cs = cs.filter { $0.vale }
+
         // nota estética da Apple: decide entre boas opções e afina o enquadramento
         var fotos = [Foto?](repeating: nil, count: cs.count); let trava = NSLock()
         DispatchQueue.concurrentPerform(iterations: cs.count) { (i: Int) -> Void in
@@ -85,7 +87,9 @@ enum Olho {
                 top[i].nota += 0.4 * (e - melhor); melhor = e; top[i].quadro = n
             }
         }
-        return top.sorted { $0.nota > $1.nota }
+        top.sort { $0.nota > $1.nota }
+        let corte = Swift.max(0.25, (top.first?.nota ?? 0) - 0.35)          // ideia fraca do lado de uma boa só atrapalha
+        return top.filter { $0.nota > corte }
     }
 
     private static func mapa(_ b: CVPixelBuffer, _ w: Int, _ h: Int) -> [Float]? {
