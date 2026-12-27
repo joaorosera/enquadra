@@ -10,16 +10,16 @@ public struct Filme: Identifiable, Equatable, Sendable {
     // filme novo = uma linha: calor, contraste, cor, pretos lavados, tinta nas sombras, tinta nas luzes, grão, vinheta
     public static let todos: [Filme] = [
         Filme("normal", "Normal"),
-        Filme("tarde", "Fim de tarde", 0.07, 1.04, 1.1, 0.03, [0.01, 0, 0.03], [0.05, 0.02, -0.04], 0.035, 0.22),
-        Filme("praia", "Praia", 0.03, 0.94, 0.94, 0.05, [-0.02, 0.02, 0.04], [0.03, 0.02, -0.01], 0.025, 0.05),
-        Filme("rolo", "Rolo 400", 0.02, 1.08, 0.9, 0.045, [-0.01, 0.025, 0.01], [0.03, 0.01, -0.03], 0.06, 0.18),
-        Filme("cobre", "Cobre", 0.05, 1.06, 0.88, 0.04, [-0.025, 0.015, 0.02], [0.05, 0.015, -0.05], 0.04, 0.24),
-        Filme("cinema", "Cinema", -0.01, 1.1, 0.92, 0.02, [-0.04, 0.01, 0.05], [0.055, 0.02, -0.045], 0.03, 0.2),
-        Filme("mesa", "Mesa", 0.035, 1.05, 1.16, 0.01, [0.015, 0.005, 0], [0.02, 0.015, -0.01], 0.012, 0.12),
-        Filme("mato", "Mato", 0.015, 1.03, 0.92, 0.035, [-0.02, 0.02, 0.02], [0.035, 0.025, -0.02], 0.035, 0.16),
-        Filme("noite", "Noite", -0.05, 1.12, 0.95, 0.03, [-0.02, 0.01, 0.05], [0.04, 0, -0.02], 0.07, 0.3),
+        Filme("tarde", "Fim de tarde", 0.07, 1.1, 1.1, 0.015, [0.01, 0, 0.03], [0.05, 0.02, -0.04], 0.02, 0.2),
+        Filme("praia", "Praia", 0.025, 1.02, 1.0, 0.025, [-0.02, 0.02, 0.04], [0.03, 0.02, -0.01], 0.012, 0.04),
+        Filme("rolo", "Rolo 400", 0.02, 1.12, 0.93, 0.02, [-0.01, 0.025, 0.01], [0.03, 0.01, -0.03], 0.035, 0.16),
+        Filme("cobre", "Cobre", 0.05, 1.13, 0.88, 0.018, [-0.025, 0.015, 0.02], [0.05, 0.015, -0.05], 0.022, 0.2),
+        Filme("cinema", "Cinema", 0.005, 1.17, 0.84, 0.005, [-0.018, 0.004, 0.024], [0.022, 0.01, -0.014], 0.012, 0.16),
+        Filme("mesa", "Mesa", 0.035, 1.09, 1.16, 0.005, [0.015, 0.005, 0], [0.02, 0.015, -0.01], 0.006, 0.1),
+        Filme("mato", "Mato", 0.015, 1.12, 0.98, 0.01, [-0.02, 0.02, 0.02], [0.035, 0.025, -0.02], 0.014, 0.14),
+        Filme("noite", "Noite", -0.05, 1.14, 0.95, 0.015, [-0.02, 0.01, 0.05], [0.04, 0, -0.02], 0.04, 0.26),
         Filme("nevoa", "Névoa", -0.02, 0.86, 0.82, 0.08, [0.01, 0.02, 0.04], [0.01, 0.015, 0.02], 0.02, 0),
-        Filme("pb", "P&B", 0, 1.16, 0, 0.03, [0, 0, 0], [0, 0, 0], 0.07, 0.22),
+        Filme("pb", "P&B", 0, 1.22, 0, 0.01, [0, 0, 0], [0, 0, 0], 0.045, 0.2),
         Filme("desbotado", "Desbotado", 0.02, 0.82, 0.7, 0.1, [0.01, 0.01, 0.04], [0.02, 0.01, -0.02], 0.04, 0),
     ]
     public static func achar(_ id: String) -> Filme { todos.first { $0.id == id } ?? todos[0] }
@@ -32,7 +32,7 @@ public struct Filme: Identifiable, Equatable, Sendable {
 
 /// -100...100 em tudo; girar em graus.
 public struct Ajuste: Equatable, Sendable {
-    public var luz = 0.0, sombras = 0.0, claros = 0.0, contraste = 0.0, calor = 0.0, cor = 0.0, grao = 0.0, vinheta = 0.0, girar = 0.0
+    public var luz = 0.0, sombras = 0.0, claros = 0.0, contraste = 0.0, calor = 0.0, cor = 0.0, definicao = 0.0, nitidez = 0.0, grao = 0.0, vinheta = 0.0, girar = 0.0
     public init() {}
 }
 

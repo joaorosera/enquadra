@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Modo: Sendable { case pessoa, objeto, comida, ambiente }
+public enum Modo: Sendable { case pessoa, objeto, comida, construcao, ambiente }
 
 /// Resumo de cor e luz de uma foto pequena.
 public struct Medida: Sendable {
@@ -26,6 +26,7 @@ public struct Medida: Sendable {
 public func sugereFilme(_ c: Medida, _ modo: Modo) -> (id: String, por: String) {
     if modo == .comida { return ("mesa", "comida e bebida pedem cor viva") }
     if c.p50 < 52 { return (c.quente > 0.2 ? "cobre" : "noite", "pouca luz") }
+    if modo == .construcao { return ("cinema", "contraste que marca as linhas") }
     if c.sat < 0.1 { return c.p98 - c.p2 > 150 ? ("pb", "quase sem cor, o contraste segura a foto") : ("rolo", "cor apagada, ganha textura") }
     if c.verde > 0.32 { return ("mato", "muito verde na cena") }
     if c.azul > 0.3 && c.p50 > 95 { return ("praia", "azul e luz clara") }
@@ -46,11 +47,12 @@ public func sugereAjuste(_ c: Medida, _ modo: Modo, rosto: Double? = nil, roll: 
     if e.luz != 0 { feito.append(e.luz > 0 ? "mais luz" : "menos luz") }
     if c.p10 < 26 && !noite { e.sombras = limita(Double(30 - c.p10) * 1.7, 10, 45).rounded(); feito.append("sombras abertas") }
     if c.alto > 0.02 { e.claros = -limita(15 + c.alto * 160, 15, 50).rounded(); feito.append("claros mais suaves") }
+    e.definicao = modo == .pessoa ? 10 : 42; e.nitidez = modo == .pessoa ? 18 : 40; feito.append("mais definição")
     let faixa = Double(c.p98 - c.p2)
     if faixa < 165 { e.contraste = limita((165 - faixa) * 0.5, 6, 40).rounded(); feito.append("mais contraste") }
     if c.desvio > 0.42, !["tarde", "mesa", "cobre"].contains(filme), c.p50 < 130, c.azul < 0.03, c.verde < 0.1 { e.calor = -limita((c.desvio - 0.3) * 70, 8, 32).rounded(); feito.append("tirei o amarelado") }
     else if c.desvio < -0.16, c.azul < 0.55 { e.calor = limita((-c.desvio - 0.08) * 70, 6, 28).rounded(); feito.append("esquentei a cor") }
-    if c.sat < 0.24 && c.sat > 0.07 { e.cor = modo == .pessoa ? 10 : 20; feito.append("cor mais viva") } else if c.sat > 0.62 { e.cor = -14; feito.append("cor mais calma") }
+    if c.sat < 0.24 && c.sat > 0.07 { e.cor = modo == .pessoa ? 8 : 12; feito.append("cor mais viva") } else if c.sat > 0.62 { e.cor = -14; feito.append("cor mais calma") }
     if let r = roll, abs(r) > 0.6, abs(r) < 9 { e.girar = (-r * 10).rounded() / 10; feito.append("endireitei " + String(format: "%.1f", abs(e.girar)).replacingOccurrences(of: ".", with: ",") + "°") }
     return (e, feito)
 }

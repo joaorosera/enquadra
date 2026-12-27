@@ -45,4 +45,7 @@ public enum Nomes {
         return d
     }()
     public static let evita: [String: Double] = Dictionary(uniqueKeysWithValues: tabelaEvita.components(separatedBy: ",").map { let a = $0.components(separatedBy: ":"); return (a[0], Double(a[1].hasPrefix(".") ? "0" + a[1] : a[1]) ?? 0.5) })
+
+    static let construcoes: Set<String> = ["ponte", "píer", "prédio", "torre", "castelo", "arco", "cúpula", "farol", "monumento", "ruínas", "moinho", "casa", "escada", "loja", "cidade", "estante"]
 }
+extension Nome { public var modo: Modo { comida ? .comida : Nomes.construcoes.contains(nome) ? .construcao : .objeto } }

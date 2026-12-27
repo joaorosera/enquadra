@@ -47,6 +47,7 @@ jobs:
           xcrun simctl launch $ID com.joaorosera.enquadra -achar
           for i in $(seq -w 1 12); do sleep 0.4; xcrun simctl io $ID screenshot --type=jpeg s/a$i.jpg >/dev/null 2>&1; done
           xcrun simctl terminate $ID com.joaorosera.enquadra; xcrun simctl launch $ID com.joaorosera.enquadra -poses; sleep 6; xcrun simctl io $ID screenshot --type=jpeg s/p.jpg
+          xcrun simctl terminate $ID com.joaorosera.enquadra; xcrun simctl launch $ID com.joaorosera.enquadra -manual; sleep 6; xcrun simctl io $ID screenshot --type=jpeg s/m.jpg
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i enquadra | head -3 | while read f; do head -c 6000 ~/Library/Logs/DiagnosticReports/"$f" > s/"$f".txt; done; true
       - name: Guarda as telas
         if: always()

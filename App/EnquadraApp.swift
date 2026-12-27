@@ -19,6 +19,7 @@ enum Roteiro {
         let a = ProcessInfo.processInfo.arguments
         func depois(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
         if a.contains("-achar") { depois(3) { c.botao() }; espera(c, 200) }
+        if a.contains("-manual") { depois(2) { c.alternaManual() } }
         if a.contains("-poses") { depois(2) { c.alternaPoses(); c.pose = 3 } }
         #endif
     }

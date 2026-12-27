@@ -26,6 +26,16 @@ final class Cerebro: ObservableObject {
     @Published var clarao = false
     @Published var asp = 0.75
     @Published var filme: String?
+    @Published var ideias: [UIImage] = []
+    @Published var ideia = 0
+    @Published var flash = false
+    @Published var manual = false
+    @Published var expo = Camera.Exposicao()
+    @Published var expoAuto = true
+    @AppStorage("grade") var grade = true
+    @AppStorage("nivel") var nivel = true
+    @AppStorage("auto") var tiraSozinho = false
+    @AppStorage("inteira") var guardaInteira = true
     @Published var ligada = false
     @Published var semPermissao = false
     @Published var frente = false
@@ -81,11 +91,13 @@ final class Cerebro: ObservableObject {
             camera.filaVideo.async { self.querCena = { cg, g, _ in
                 _ = self.sensores.giro()                              // a partir daqui conta quanto o celular andou durante a busca
                 self.olhar.async {
-                    let t0 = CACurrentMediaTime(), r = cg.map { Olho.procura($0, asp: a, min: meio ? 0.27 : 0.4, max: meio ? 0.58 : 0.66) } ?? []
+                    let t0 = CACurrentMediaTime(), r = cg.map { Olho.procura($0, asp: a, min: meio ? 0.24 : 0.4, max: meio ? 0.5 : 0.62) } ?? []
                     DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 0.7 - (CACurrentMediaTime() - t0))) {
                         guard eu == self.vez else { return }
-                        guard let p = r.first, p.nota > 0.2 else { self.muda(.parado); self.diz("Não achei nada forte aqui. Muda o ângulo e tenta de novo", .vivo); return }
-                        self.opcoes = r.filter { $0.nota > p.nota - 0.35 }; self.qual = 0; self.cenaG = g; self.mira(p, novo: true)
+                        guard let p = r.first, p.nota > 0.1 else { self.muda(.parado); self.diz("Não achei nada forte aqui. Muda o ângulo e tenta de novo", .vivo); return }
+                        self.opcoes = r; self.qual = 0; self.ideia = 0
+                        self.ideias = r.count < 2 ? [] : r.compactMap { f in cg?.cropping(to: CGRect(x: f.quadro.x0 * Double(cg!.width), y: f.quadro.y0 * Double(cg!.height), width: f.quadro.w * Double(cg!.width), height: f.quadro.h * Double(cg!.height))).map { UIImage(cgImage: $0) } }
+                        self.cenaG = g; self.mira(p, novo: true)
                     }
                 }
             } }
@@ -93,10 +105,11 @@ final class Cerebro: ObservableObject {
         if camera.zoom > camera.zoomMin + 0.03 { camera.vai(camera.zoomMin) { self.zoom = self.camera.zoom; olha() } } else { olha() }
     }
     /// Toque na etiqueta: outra foto da mesma cena.
-    func outra() { guard fase == .mira, opcoes.count > 1 else { return }; qual = (qual + 1) % opcoes.count; toque.impactOccurred(intensity: 0.5); mira(opcoes[qual], novo: false) }
+    func outra() { escolhe((qual + 1) % max(1, opcoes.count)) }
+    func escolhe(_ i: Int) { guard fase == .mira, i < opcoes.count, opcoes.count > 1, i != qual else { return }; qual = i; ideia = i; toque.impactOccurred(intensity: 0.5); mira(opcoes[qual], novo: false) }
 
     private func mira(_ f: Olho.Foto, novo: Bool) {
-        atual = f; nome = f.nome?.nome ?? "essa foto"; let g = cenaG, h = altura, onde = novo ? nil : deslocada(f.quadro)
+        atual = f; nome = f.nome?.nome ?? "melhor ângulo"; prontoDesde = 0; jaTirou = false; let g = cenaG, h = altura, onde = novo ? nil : deslocada(f.quadro)
         caixa = onde ?? f.quadro
         camera.filaVideo.async { [self] in rastro = Rastro(g, Rastro.largura, h, f.quadro, base: onde) }
         muda(.mira); diz(dica(f), .vivo); toque.impactOccurred()
@@ -106,6 +119,7 @@ final class Cerebro: ObservableObject {
 
     private func dica(_ f: Olho.Foto) -> String {
         if let n = f.nome {
+            if n.modo == .construcao { return "Segue as linhas d\(n.artigo) \(n.nome) e fecha o quadro" }
             let o = "\(n.artigo) \(n.nome)", x = (f.foco.cx - f.quadro.x0) / f.quadro.w
             if f.media < 45 { return "Luz baixa: chega n\(o) e firma a mão" }
             return x < 0.42 ? "Deixa \(o) à esquerda e ignora o resto" : x > 0.58 ? "Deixa \(o) à direita e ignora o resto" : "Centraliza \(o) e ignora o resto"
@@ -124,7 +138,7 @@ final class Cerebro: ObservableObject {
             muda(.pronto); diz("Quase, firma a mão", .vivo)
         }
     }
-    private var recomeca = false
+    private var recomeca = false, prontoDesde = 0.0, jaTirou = false
 
     // MARK: cada imagem da câmera (fila de vídeo)
 
@@ -157,6 +171,8 @@ final class Cerebro: ObservableObject {
         if ok, !alinhado { aviso.notificationOccurred(.success) }
         if ok != alinhado { alinhado = ok }
         if sumido > 90 { para(); diz("Perdi o ponto. Toca no botão de novo", .vivo); return }
+        if !ok { prontoDesde = 0 } else if prontoDesde == 0 { prontoDesde = agora }
+        if tiraSozinho, ok, !jaTirou, conta == nil, agora - prontoDesde > 1 { jaTirou = true; tira() }
         if longe { diz(abs(ex) > abs(ey) ? "Volta um pouco pra \(ex > 0 ? "direita" : "esquerda")" : "Volta um pouco pra \(ey > 0 ? "baixo" : "cima")", .vivo) } else { diz(torto ? "Endireita o celular e tira" : "Pronto, pode tirar", torto ? .vivo : .bom) }
     }
 
@@ -196,7 +212,15 @@ final class Cerebro: ObservableObject {
     // MARK: controles e foto
 
     func mudaZoom(_ z: Double) { if fase != .parado { para() }; camera.vai(z) { self.zoom = self.camera.zoom } ; zoom = z; toque.impactOccurred(intensity: 0.4) }
-    func mudaProporcao() { let l = [0.75, 1, 9.0 / 16]; asp = l[((l.firstIndex(of: asp) ?? 0) + 1) % 3]; let a = asp; camera.filaVideo.async { self.aspV = a }; if !poses { para() } }
+static let proporcoes: [(String, Double)] = [("3:4", 0.75), ("4:5", 0.8), ("1:1", 1), ("9:16", 9.0 / 16), ("4:3", 4.0 / 3), ("16:9", 16.0 / 9)]
+    var proporcao: String { Self.proporcoes.first { abs($0.1 - asp) < 0.01 }?.0 ?? "3:4" }
+    func usa(proporcao a: Double) { asp = a; camera.filaVideo.async { self.aspV = a }; if !poses { para() } }
+
+    func alternaManual() { manual.toggle(); if manual { le() } else { expoAuto = true; camera.automatica() } }
+    private func le() { guard manual else { return }; if let e = camera.exposicao(), expoAuto { if e != expo { expo = e } }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.le() } }
+    func poeEV(_ v: Double) { expo.ev = v; camera.ev(v) }
+    func poe(iso: Double? = nil, tempo: Double? = nil) { expoAuto = false; if let i = iso { expo.iso = i }; if let t = tempo { expo.tempo = t }; camera.manual(tempo: expo.tempo, iso: expo.iso) }
+    func expoAutomatica() { expoAuto = true; camera.automatica() }
     func vira() { frente.toggle(); if !poses { para() }; abre() }
     func toca(_ x: Double, _ y: Double) { camera.foca(x, y); toque.impactOccurred(intensity: 0.4) }
     func mudaTimer() { timer = timer == 0 ? 3 : timer == 3 ? 10 : 0; paraConta() }
@@ -209,11 +233,12 @@ final class Cerebro: ObservableObject {
     }
     func disparo() { if conta != nil { paraConta() } else if timer > 0 { Task { @MainActor in await contagem(timer) } } else { tira() } }
     private func tira() {
-        guard ligada, !tirando else { return }; tirando = true; clarao = true; toque.impactOccurred(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { self.clarao = false }
-        let a = asp, m: Modo = poses ? .pessoa : atual?.nome.map { $0.comida ? .comida : .objeto } ?? .ambiente, nivel = sensores.deitado > 60 ? nil : sensores.roll, f = filme, continua = sozinho
-        camera.tira { d in
+        guard ligada, !tirando else { return }; tirando = true; clarao = true; toque.impactOccurred(); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.clarao = false }
+        let a = asp, m: Modo = poses ? .pessoa : atual?.nome?.modo ?? .ambiente, nivel = sensores.deitado > 60 ? nil : sensores.roll, f = filme, continua = sozinho
+        camera.flash = flash ? .on : .off
+        camera.tira(inteira: guardaInteira, exposta: { self.clarao = false }) { d, parte in
             guard let d else { self.tirando = false; self.diz("A foto falhou, tenta de novo", .vivo); return }
-            self.olhar.async { let x = Foto(dados: d, asp: a, modo: m, roll: nivel, filme: f); DispatchQueue.main.async { self.tirando = false; guard let x else { return }; self.ultima = x; if continua { self.fala("Foto tirada", ja: true); x.salva { _ in } } else { self.foto = x } } }
+            self.olhar.async { let x = Foto(dados: d, asp: a, modo: m, roll: nivel, filme: f, parte: parte); DispatchQueue.main.async { self.tirando = false; guard let x else { return }; self.ultima = x; if continua { self.fala("Foto tirada", ja: true); x.salva(inteira: self.guardaInteira) { _ in } } else { self.foto = x } } }
         }
     }
     func importa(_ d: Data) { olhar.async { let x = Foto(dados: d, asp: nil, modo: .ambiente, roll: nil, filme: nil); DispatchQueue.main.async { if let x { self.ultima = x; self.foto = x } } } }

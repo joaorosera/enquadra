@@ -11,6 +11,7 @@ enum Moldura: String, CaseIterable, Identifiable { case sem = "Sem", branca = "B
 final class Foto: ObservableObject, Identifiable {
     struct Receita: Equatable { var filme: String, forca = 100.0, ajuste = Ajuste(), auto = true, moldura = Moldura.sem, data = false }
     let id = UUID(), quando = Date(), sugestao: (id: String, por: String), ajusteSugerido: Ajuste, feito: [String]
+    let dados: Data, recortada: Bool
     private let cheia: CIImage, media: CIImage, mini: CIImage, meta: [String: Any]
     @Published var r: Receita { didSet { if r != oldValue { desenha() } } }
     @Published var vista: UIImage?
@@ -18,8 +19,10 @@ final class Foto: ObservableObject, Identifiable {
     private(set) var passos: [Receita] = []
     private var pedido = 0; private static let fila = DispatchQueue(label: "enquadra.revela", qos: .userInitiated)
 
-    init?(dados: Data, asp: Double?, modo: Modo, roll: Double?, filme: String?) {
+    init?(dados: Data, asp: Double?, modo: Modo, roll: Double?, filme: String?, parte: Double = 1) {
         guard var i = CIImage(data: dados, options: [.applyOrientationProperty: true]) else { return nil }
+        let todo = i.extent
+        if parte < 0.99 { let e = i.extent; i = i.cropped(to: CGRect(x: e.midX - e.width * parte / 2, y: e.midY - e.height * parte / 2, width: e.width * parte, height: e.height * parte).integral) }
         if let a = asp { let c = Imagem.recorte(i.extent, asp: i.extent.width > i.extent.height ? 1 / a : a); i = i.cropped(to: c) }
         i = i.transformed(by: CGAffineTransform(translationX: -i.extent.minX, y: -i.extent.minY))
         func menor(_ l: CGFloat) -> CIImage? {
@@ -28,6 +31,7 @@ final class Foto: ObservableObject, Identifiable {
             return CIImage(cgImage: c)
         }
         guard let md = menor(1500), let mn = menor(220), let cg = Imagem.ctx.createCGImage(mn, from: mn.extent) else { return nil }
+        self.dados = dados; recortada = i.extent.width * i.extent.height < todo.width * todo.height * 0.97
         cheia = i; media = md; mini = mn; meta = (CGImageSourceCreateWithData(dados as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [String: Any]) ?? [:]
         let m = Medida(rgba: Imagem.rgba(cg, w: cg.width, h: cg.height)); sugestao = sugereFilme(m, modo); let usa = filme ?? sugestao.id
         (ajusteSugerido, feito) = sugereAjuste(m, modo, roll: roll, filme: usa)
@@ -39,10 +43,11 @@ final class Foto: ObservableObject, Identifiable {
         }
     }
 
+    var mp: String { let v = cheia.extent.width * cheia.extent.height / 1e6; return (v < 10 ? String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") : "\(Int(v.rounded()))") + " MP" }
     var texto: String {
-        guard r.auto else { return "Segura a foto pra ver o original" }
+        guard r.auto else { return "Segura a foto pra ver o original. \(mp)" }
         let a = feito.isEmpty ? "A luz já tava boa." : feito.prefix(3).joined(separator: ", ").primeiraMaiuscula + ".", n = Filme.achar(r.filme).nome
-        return "\(a) \(n)\(r.filme == sugestao.id ? ": \(sugestao.por)" : "")."
+        return "\(a) \(n)\(r.filme == sugestao.id ? ": \(sugestao.por)" : ""). \(mp)"
     }
     func lembra() { if passos.last != r { passos.append(r) }; objectWillChange.send() }
     func desfaz() { guard passos.count > 1 else { return }; passos.removeLast(); r = passos.last! }
@@ -54,6 +59,9 @@ final class Foto: ObservableObject, Identifiable {
             o = o.clampedToExtent().transformed(by: CGAffineTransform(translationX: e.midX, y: e.midY).rotated(by: -g).scaledBy(x: z, y: z).translatedBy(x: -e.midX, y: -e.midY)).cropped(to: e)
         }
         let c = CIFilter.colorCube(); c.cubeDimension = 33; c.cubeData = tabela(f, a).withUnsafeBufferPointer { Data(buffer: $0) }; c.inputImage = o; o = c.outputImage ?? o
+        let lado = max(e.width, e.height)
+        if a.definicao > 0 { let u = CIFilter.unsharpMask(); u.inputImage = o.clampedToExtent(); u.radius = Float(lado * 0.022); u.intensity = Float(a.definicao / 100 * 0.42); o = u.outputImage?.cropped(to: e) ?? o }
+        if a.nitidez > 0 { let u = CIFilter.unsharpMask(); u.inputImage = o.clampedToExtent(); u.radius = Float(max(0.9, lado / 4600)); u.intensity = Float(a.nitidez / 100 * 0.9); o = u.outputImage?.cropped(to: e) ?? o }
         let v = f.vinheta + a.vinheta / 100 * 0.5
         if v > 0.005 {
             let g = CIFilter.radialGradient(), l = Float(max(e.width, e.height)), k = 1 - v; g.center = CGPoint(x: e.midX, y: e.midY); g.radius0 = l * 0.24; g.radius1 = l * 0.7; g.color0 = .white; g.color1 = CIColor(red: k, green: k, blue: k)
@@ -96,7 +104,7 @@ final class Foto: ObservableObject, Identifiable {
     }
 
     /// Guarda em Fotos, em HEIC, com os dados da câmera.
-    func salva(_ fim: @escaping (Bool) -> Void) {
+    func salva(inteira: Bool, _ fim: @escaping (Bool) -> Void) {
         let r = r
         Foto.fila.async { [self] in
             func acaba(_ ok: Bool) { DispatchQueue.main.async { fim(ok) } }
@@ -108,7 +116,10 @@ final class Foto: ObservableObject, Identifiable {
             CGImageDestinationAddImage(g, i, p as CFDictionary); guard CGImageDestinationFinalize(g) else { return acaba(false) }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { s in
                 guard s == .authorized || s == .limited else { return acaba(false) }
-                PHPhotoLibrary.shared().performChanges({ PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d as Data, options: nil) }) { ok, _ in acaba(ok) }
+                PHPhotoLibrary.shared().performChanges({
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d as Data, options: nil)
+                    if inteira, self.recortada { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: self.dados, options: nil) }      // a foto completa, em 48 MP, sem edição
+                }) { ok, _ in acaba(ok) }
             }
         }
     }

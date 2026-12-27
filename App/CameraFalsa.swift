@@ -19,8 +19,8 @@ final class CameraFalsa: Camera {
     override func retoma() {}
     override func foca(_ x: Double, _ y: Double) {}
     override func vai(_ f: Double, fim: (() -> Void)?) { z = min(6, max(0.5, f)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fim?() } }
-    override func tira(_ fim: @escaping (Data?) -> Void) {
-        let c = visivel(1200); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { fim(UIImage(cgImage: c).jpegData(compressionQuality: 0.95)) }
+    override func tira(inteira: Bool, exposta: @escaping () -> Void, _ fim: @escaping (Data?, Double) -> Void) {
+        let c = visivel(1200); exposta(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { fim(UIImage(cgImage: c).jpegData(compressionQuality: 0.95), 1) }
     }
     private func visivel(_ lado: CGFloat) -> CGImage {
         let e = cena.extent, w = e.width * 0.8 * 0.5 / z, h = w * 4 / 3, x = min(e.width - w, max(0, centro.x * e.width - w / 2)), y = min(e.height - h, max(0, (1 - centro.y) * e.height - h / 2))

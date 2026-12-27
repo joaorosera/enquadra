@@ -36,43 +36,47 @@ enum Olho {
         }
         for a in bi.results ?? [] { let g = a.labels.first?.identifier == "Cat"; achados.append(Achado(quadro: q(a.boundingBox), peso: 1.4, certeza: Double(a.confidence), nome: Nome(artigo: "o", nome: g ? "gato" : "cachorro", comida: false))) }
 
-        // objetos salientes e uma grade de pedaços: cada um ganha nome, bom ou ruim
-        var pedacos = (ob.results?.first?.salientObjects ?? []).map { q($0.boundingBox) }.filter { $0.w * $0.h < 0.5 }
-        for y in 0..<4 { for x in 0..<3 { let l = 0.34; pedacos.append(Quadro(Double(x) * 0.33, Double(y) * 0.22, Double(x) * 0.33 + l, Double(y) * 0.22 + l)) } }
-        for (i, p) in pedacos.enumerated() {
-            guard let c = corta(cena, p, folga: i < pedacos.count - 12 ? 0.06 : 0) else { continue }
-            let rs = rotulos(c), objeto = i < pedacos.count - 12
-            if let m = rs.compactMap({ r in Nomes.evita[r.0].map { ($0, r.1) } }).max(by: { $0.0 * $0.1 < $1.0 * $1.1 }), m.1 > 0.45 { achados.append(Achado(quadro: p, peso: -m.0 * (objeto ? 1 : 0.6), certeza: m.1)) }
-            else if objeto, let b = rs.compactMap({ r in Nomes.bons[r.0].map { ($0, r.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }) { achados.append(Achado(quadro: p, peso: b.0.peso, certeza: b.1, nome: b.1 > 0.45 && b.0.peso >= 0.6 ? b.0.nome : nil)) }
+        // o classificador olha a cena em pedaços: é ele que sabe onde está a ponte, o café, a igreja
+        let ini = CFAbsoluteTimeGetCurrent()
+        func olha(_ ps: [Quadro], ate limite: Double) -> [Visto] {
+            var o = [Visto?](repeating: nil, count: ps.count); let trava = NSLock()
+            DispatchQueue.concurrentPerform(iterations: ps.count) { i in
+                guard CFAbsoluteTimeGetCurrent() - ini < limite, let c = corta(cena, ps[i]) else { return }
+                let rs = rotulos(c), mau = rs.reduce(0) { $0 + (Nomes.evita[$1.0] ?? 0) * $1.1 }
+                let b = rs.compactMap { r in Nomes.bons[r.0].map { ($0, r.1) } }.filter { $0.1 > 0.2 }.max { $0.0.peso * $0.1 < $1.0.peso * $1.1 }
+                trava.lock(); o[i] = Visto(ps[i], nome: b?.0.nome, peso: b?.0.peso ?? 0, certeza: b?.1 ?? 0, mau: min(1, mau)); trava.unlock()
+            }
+            return o.compactMap { $0 }
         }
+        var vistos = olha(Visto.grade() + (ob.results?.first?.salientObjects ?? []).map { q($0.boundingBox) }.filter { $0.w * $0.h < 0.3 }, ate: 2.2)
 
         let w = Cena.largura, h = Int((Double(w) / asp).rounded())
         let c = Cena(rgba: Imagem.rgba(cena, w: w, h: h), w: w, h: h, achados: achados, atencao: at.results?.first.flatMap { mapa($0.pixelBuffer, w, h) })
-        var fotos: [Foto] = []
-        for k in c.fotos(achados, min: menor, max: maior, quantas: 9) {
-            guard let r = corta(cena, k.quadro) else { continue }
-            let rs = rotulos(r), miolo = c.miolo(k); var nota = k.nota, nome = k.nome
-            if let e = estetica(r) { nota += 0.45 * e }
-            for x in rs { if let v = Nomes.evita[x.0] { nota -= 0.18 * v * x.1 } }
-            if nome == nil {
-                let dentro = corta(cena, miolo, folga: 0.12).map(rotulos) ?? []
-                if let b = (dentro + rs.map { ($0.0, $0.1 * 0.8) }).compactMap({ x in Nomes.bons[x.0].map { ($0, x.1) } }).max(by: { $0.0.peso * $0.1 < $1.0.peso * $1.1 }), b.1 > 0.3 { if b.0.peso >= 0.6, b.1 > 0.45 { nome = b.0.nome }; nota += 0.12 * b.0.peso * b.1 }
-            }
-            fotos.append(Foto(quadro: k.quadro, nota: nota, nome: nome, foco: miolo, media: k.media, detalhe: k.detalhe, centroX: k.centroX))
+        var cs = c.fotos(achados, vistos: vistos, min: menor, max: maior, quantas: 9)
+        // segunda passada: vizinhos das duas melhores, pra fechar certinho no assunto
+        let perto = cs.filter { $0.tema > 0.18 }.prefix(2).flatMap { k in [(0.0, 0.0, 1.0), (0.06, 0, 1), (-0.06, 0, 1), (0, 0.06, 1), (0, -0.06, 1), (0, 0, 0.84), (0, 0, 1.18)].map { dx, dy, z -> Quadro in
+            let f = Swift.min(maior, Swift.max(menor, k.quadro.w * z)), x = Swift.min(1 - f, Swift.max(0, k.quadro.cx + dx - f / 2)), y = Swift.min(1 - f, Swift.max(0, k.quadro.cy + dy - f / 2)); return Quadro(x, y, x + f, y + f) } }
+        if !perto.isEmpty { vistos += olha(perto, ate: 3.2); cs = c.fotos(achados, vistos: vistos, min: menor, max: maior, quantas: 9) }
+
+        // nota estética da Apple: decide entre boas opções e afina o enquadramento
+        var fotos = [Foto?](repeating: nil, count: cs.count); let trava = NSLock()
+        DispatchQueue.concurrentPerform(iterations: cs.count) { i in
+            let k = cs[i]; guard let r = corta(cena, k.quadro) else { return }
+            let e = estetica(r) ?? 0, f = Foto(quadro: k.quadro, nota: k.nota + 0.4 * e, nome: k.assunto?.nome ?? nomeia(k.quadro, vistos), foco: c.miolo(k), media: k.media, detalhe: k.detalhe, centroX: k.centroX)
+            trava.lock(); fotos[i] = f; trava.unlock()
         }
-        fotos.sort { $0.nota > $1.nota }; fotos = Array(fotos.prefix(4))
-        // afina o enquadramento das melhores: testa vizinhos e fica com o que o modelo prefere
-        for i in fotos.indices.prefix(3) {
-            guard let r = corta(cena, fotos[i].quadro), var melhor = estetica(r) else { break }
-            let b = fotos[i].quadro
-            for (dx, dy, f) in [(-0.09, 0.0, 1.0), (0.09, 0, 1), (0, -0.09, 1), (0, 0.09, 1), (0, 0, 0.88), (0, 0, 1.13)] {
-                let l = b.w * f; guard l <= maior + 0.03, l >= menor - 0.02 else { continue }
-                let x = Swift.min(1 - l, Swift.max(0, b.cx + dx * b.w - l / 2)), y = Swift.min(1 - l, Swift.max(0, b.cy + dy * b.h - l / 2)), n = Quadro(x, y, x + l, y + l)
-                let af = fotos[i].foco; guard n.comum(af) > 0.9 * af.w * af.h, let c2 = corta(cena, n), let e = estetica(c2), e > melhor + 0.02 else { continue }
-                fotos[i].nota += 0.45 * (e - melhor); melhor = e; fotos[i].quadro = n
+        var top = Array(fotos.compactMap { $0 }.sorted { $0.nota > $1.nota }.prefix(3))
+        for i in top.indices {
+            guard let r = corta(cena, top[i].quadro), var melhor = estetica(r) else { break }
+            let b = top[i].quadro
+            for (dx, dy, f) in [(-0.09, 0.0, 1.0), (0.09, 0, 1), (0, -0.09, 1), (0, 0.09, 1), (0, 0, 0.9), (0, 0, 1.1)] {
+                let l = b.w * f; guard l <= maior, l >= menor else { continue }
+                let x = Swift.min(1 - l, Swift.max(0, b.cx + dx * b.w - l / 2)), y = Swift.min(1 - l, Swift.max(0, b.cy + dy * b.h - l / 2)), n = Quadro(x, y, x + l, y + l), af = top[i].foco
+                guard n.comum(af) > 0.9 * af.w * af.h, let c2 = corta(cena, n), let e = estetica(c2), e > melhor + 0.02 else { continue }
+                top[i].nota += 0.4 * (e - melhor); melhor = e; top[i].quadro = n
             }
         }
-        return fotos.sorted { $0.nota > $1.nota }
+        return top.sorted { $0.nota > $1.nota }
     }
 
     private static func mapa(_ b: CVPixelBuffer, _ w: Int, _ h: Int) -> [Float]? {

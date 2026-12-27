@@ -17,9 +17,30 @@ public struct Achado: Sendable {
     public init(quadro: Quadro, peso: Double, certeza: Double, nome: Nome? = nil) { self.quadro = quadro; self.peso = peso; self.certeza = certeza; self.nome = nome }
 }
 
+/// O que o classificador viu num pedaço da cena.
+public struct Visto: Sendable {
+    public var quadro: Quadro, nome: Nome?, peso: Double, certeza: Double, mau: Double
+    public init(_ q: Quadro, nome: Nome? = nil, peso: Double = 0, certeza: Double = 0, mau: Double = 0) { quadro = q; self.nome = nome; self.peso = peso; self.certeza = certeza; self.mau = mau }
+    /// Pedaços pra olhar: três tamanhos, cobrindo a cena. Cada um também é uma foto possível.
+    public static func grade() -> [Quadro] {
+        var o: [Quadro] = []
+        for (f, nx, ny) in [(0.3, 6, 6), (0.42, 4, 4), (0.22, 7, 8)] { for j in 0..<ny { for i in 0..<nx { let x = Double(i) / Double(nx - 1) * (1 - f), y = 0.04 + Double(j) / Double(ny - 1) * (0.92 - f); o.append(Quadro(x, y, x + f, y + f)) } } }
+        return o
+    }
+}
+extension Quadro { public func iou(_ o: Quadro) -> Double { let i = comum(o); return i / (w * h + o.w * o.h - i) } }
+
+/// Nome do que está no quadro: vale o que mais pedaços vizinhos concordam, não o palpite de um só.
+public func nomeia(_ q: Quadro, _ vs: [Visto]) -> Nome? {
+    var o: [String: (Nome, Double)] = [:]
+    for v in vs { guard let n = v.nome, v.peso >= 0.6 else { continue }; let u = q.iou(v.quadro); if u > 0.2 { o[n.nome] = (n, (o[n.nome]?.1 ?? 0) + v.certeza * u) } }
+    guard let m = o.values.max(by: { $0.1 < $1.1 }), m.1 > 0.28 else { return nil }
+    return m.0
+}
+
 public struct Candidata: Sendable {
     public var quadro: Quadro, nota: Double, luz: Double, detalhe: Double, media: Double, centroX: Double
-    public var assunto: Achado?, nome: Nome?
+    public var assunto: Achado?, nome: Nome?, tema = 0.0
 }
 
 func limita(_ v: Double, _ a: Double = 0, _ b: Double = 1) -> Double { min(b, max(a, v)) }
@@ -77,7 +98,7 @@ public struct Cena: Sendable {
         for i in 0..<n { saliencia[i] *= 1 - ruim[i]; borda[i] *= 1 - ruim[i] * 0.8 }
     }
 
-    public func fotos(_ achados: [Achado] = [], min menor: Double = 0.27, max maior: Double = 0.56, quantas: Int = 8) -> [Candidata] {
+    public func fotos(_ achados: [Achado] = [], vistos: [Visto] = [], min menor: Double = 0.24, max maior: Double = 0.5, quantas: Int = 8) -> [Candidata] {
         let S = Integral(saliencia, w, h), B = Integral(borda, w, h), R = Integral(ruim, w, h), E = Integral(estouro, w, h), D = Integral(escuro, w, h), L = Integral(luz, w, h)
         var px = saliencia, py = saliencia
         for i in 0..<px.count { px[i] *= Float(i % w) + 0.5; py[i] *= Float(i / w) + 0.5 }
@@ -85,12 +106,26 @@ public struct Cena: Sendable {
         let mS = S.soma(0, 0, w, h) / area + 1e-3, mB = B.soma(0, 0, w, h) / area + 1e-3
         let bons = achados.filter { $0.peso > 0 }
         var lista: [Candidata] = []
+        // onde cada assunto está de verdade: centro dos pedaços em que aparece, pesado pela certeza
+        var onde: [String: (k: Double, x: Double, y: Double, n: Int)] = [:]
+        for v in vistos { guard let n = v.nome?.nome else { continue }; let k = v.certeza * v.certeza / (v.quadro.w * v.quadro.w), a = onde[n] ?? (0, 0, 0, 0); onde[n] = (a.k + k, a.x + k * v.quadro.cx, a.y + k * v.quadro.cy, a.n + 1) }
 
         func avalia(_ fx: Double, _ fy: Double, _ f: Double, _ bonus: Double) {
             let lw = Int((Double(w) * f).rounded()), lh = Int((Double(h) * f).rounded()), x0 = Int(fx.rounded()), y0 = Int(fy.rounded())
             guard x0 >= 0, y0 >= 0, x0 + lw <= w, y0 + lh <= h, lw > 6 else { return }
-            let x1 = x0 + lw, y1 = y0 + lh, A = Double(lw * lh), mau = R.soma(x0, y0, x1, y1) / A
-            guard mau <= 0.45 else { return }
+            let x1 = x0 + lw, y1 = y0 + lh, A = Double(lw * lh), mau0 = R.soma(x0, y0, x1, y1) / A
+            let q = Quadro(Double(x0) / Double(w), Double(y0) / Double(h), Double(x1) / Double(w), Double(y1) / Double(h))
+            var sem = 0.0, feio = 0.0
+            for v in vistos {
+                let u = q.iou(v.quadro); if u < 0.4 { continue }
+                let k = limita((u - 0.3) / 0.55); feio = max(feio, v.mau * k)
+                guard let n = v.nome?.nome, let o = onde[n] else { continue }
+                let longe = hypot(o.x / o.k - q.cx, o.y / o.k - q.cy) / f, apoio = o.n > 2 ? 1.0 : o.n > 1 ? 0.85 : 0.6     // visto num pedaço só pode ser engano
+                sem = max(sem, v.peso * v.certeza * k * (1 - limita((longe - 0.3) * 0.9, 0, 0.55)) * apoio)
+            }
+            // braço e perna ficam de fora, a não ser que tenha assunto ali (relógio no pulso, café na mão)
+            guard mau0 <= 0.45 || sem >= 0.3 else { return }
+            let mau = mau0 * limita(1 - sem * 2.2)
             let s = S.soma(x0, y0, x1, y1), inter = limita((s / A / mS - 0.7) / 1.5), det = limita((B.soma(x0, y0, x1, y1) / A / mB - 0.5) / 1.4)
             let cx = (Sx.soma(x0, y0, x1, y1) / (s + 1e-3) - Double(x0)) / Double(lw), cy = (Sy.soma(x0, y0, x1, y1) / (s + 1e-3) - Double(y0)) / Double(lh)
             let lugar = 1 - limita(min(abs(cx - 1 / 3), abs(cx - 0.5), abs(cx - 2 / 3)) * 0.8 + abs(cy - 0.52), 0, 0.3) / 0.3
@@ -98,15 +133,16 @@ public struct Cena: Sendable {
             let beira = (s - miolo) / (A - Double((lw - 2 * t) * (lh - 2 * t))), limpa = 1 - limita((beira / (s / A + 1e-3) - 0.45) / 0.9)
             let lum = L.soma(x0, y0, x1, y1) / A
             let claro = limita(1 - abs(lum - 112) / 100) * (1 - limita(E.soma(x0, y0, x1, y1) / A * 2.5)) * (1 - limita(D.soma(x0, y0, x1, y1) / A * 1.3 - 0.15, 0, 0.8))
-            let q = Quadro(Double(x0) / Double(w), Double(y0) / Double(h), Double(x1) / Double(w), Double(y1) / Double(h))
             var v = 0.0, quem: Achado?
             for o in bons {
                 let ar = max(1e-6, o.quadro.w * o.quadro.h); guard o.quadro.comum(q) / ar > 0.92 else { continue }
                 let p = o.peso * o.certeza * limita(ar / (q.w * q.h) / 0.1, 0.25, 1); if p > v { v = p; quem = o }
             }
-            var nota = 0.27 * inter + 0.13 * det + 0.14 * lugar + 0.16 * limpa + 0.16 * claro
-            nota += 0.3 * min(1, v) - 0.75 * mau - (Double(y1) > Double(h) * 0.95 ? 0.08 : 0) - abs(f - 0.4) * 0.25 + bonus
-            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: quem, nome: quem?.nome))
+            var base = 0.25 * inter + 0.1 * det + 0.14 * lugar + 0.14 * limpa + 0.16 * claro
+            base += -0.75 * mau - (Double(y1) > Double(h) * 0.95 ? 0.08 : 0) - abs(f - 0.3) * 0.35 + bonus
+            // saber o que é vale mais que contraste: assunto reconhecido ganha de canto chamativo sem assunto
+            let tema = max(sem, v * 0.75), nota = 0.6 * (tema > 0.22 ? max(base, 0.32) : base) + 0.95 * min(1, tema) - 0.35 * feio
+            lista.append(Candidata(quadro: q, nota: nota, luz: claro, detalhe: det, media: lum, centroX: cx, assunto: v * 0.75 >= sem ? quem : nil, nome: nil, tema: tema))
         }
         let passo = max(2, Int((Double(w) * 0.03).rounded()))
         for k in 0...4 {
@@ -117,6 +153,9 @@ public struct Cena: Sendable {
         for o in bons { for enche in [0.3, 0.42, 0.55] {
             let f = limita(max(o.quadro.w / enche, o.quadro.h / (enche + 0.12)), menor, maior)
             for ax in [1.0 / 3, 0.5, 2.0 / 3] { for ay in [0.45, 0.55, 0.64] { avalia(limita(o.quadro.cx - ax * f, 0, 1 - f) * Double(w), limita(o.quadro.cy - ay * f, 0, 1 - f) * Double(h), f, 0.02) } }
+        } }
+        for v in vistos where v.peso * v.certeza > 0.15 { for (dx, dy, k) in [(0.0, 0.0, 1.0), (0.05, 0, 1), (-0.05, 0, 1), (0, 0.05, 1), (0, -0.05, 1), (0, 0, 0.86), (0, 0, 1.15)] {
+            let f = limita(v.quadro.w * k, menor, maior); avalia(limita(v.quadro.cx + dx - f / 2, 0, 1 - f) * Double(w), limita(v.quadro.cy + dy - f / 2, 0, 1 - f) * Double(h), f, 0)
         } }
         lista.sort { $0.nota > $1.nota }
         var topo: [Candidata] = []

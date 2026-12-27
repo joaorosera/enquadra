@@ -4,7 +4,7 @@ struct TelaEditor: View {
     @ObservedObject var f: Foto
     var fecha: () -> Void
     enum Aba: String, CaseIterable { case filmes = "Filmes", ajustes = "Ajustes", moldura = "Moldura" }
-    private static let ajustes: [(String, WritableKeyPath<Ajuste, Double>, ClosedRange<Double>)] = [("Luz", \.luz, -100...100), ("Sombras", \.sombras, -100...100), ("Claros", \.claros, -100...100), ("Contraste", \.contraste, -100...100), ("Calor", \.calor, -100...100), ("Cor", \.cor, -100...100), ("Girar", \.girar, -12...12), ("Grão", \.grao, 0...100), ("Vinheta", \.vinheta, 0...100)]
+    private static let ajustes: [(String, WritableKeyPath<Ajuste, Double>, ClosedRange<Double>)] = [("Luz", \.luz, -100...100), ("Sombras", \.sombras, -100...100), ("Claros", \.claros, -100...100), ("Contraste", \.contraste, -100...100), ("Calor", \.calor, -100...100), ("Cor", \.cor, -100...100), ("Definição", \.definicao, 0...100), ("Nitidez", \.nitidez, 0...100), ("Girar", \.girar, -12...12), ("Grão", \.grao, 0...100), ("Vinheta", \.vinheta, 0...100)]
     @State private var aba = Aba.filmes
     @State private var qual = 0
     @State private var original = false
@@ -26,7 +26,7 @@ struct TelaEditor: View {
             Group { switch aba { case .filmes: filmes; case .ajustes: ajustes; case .moldura: molduras } }.frame(height: 150)
             HStack(spacing: 8) {
                 Button { f.desfaz() } label: { Image(systemName: "arrow.uturn.backward").font(.system(size: 18, weight: .semibold)).frame(width: 54, height: 54).background(Color.painel, in: Circle()) }.disabled(f.passos.count < 2).opacity(f.passos.count < 2 ? 0.35 : 1).accessibilityLabel("Desfazer")
-                Button { guard !salvando else { return }; salvando = true; erro = false; f.salva { ok in salvando = false; salva = ok; erro = !ok; UINotificationFeedbackGenerator().notificationOccurred(ok ? .success : .error); if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { fecha() } } } } label: {
+                Button { guard !salvando else { return }; salvando = true; erro = false; f.salva(inteira: UserDefaults.standard.object(forKey: "inteira") as? Bool ?? true) { ok in salvando = false; salva = ok; erro = !ok; UINotificationFeedbackGenerator().notificationOccurred(ok ? .success : .error); if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { fecha() } } } } label: {
                     HStack(spacing: 8) { if salvando { ProgressView().tint(.fundo) } else if salva { Image(systemName: "checkmark") }; Text(salva ? "Salva em Fotos" : "Salvar") }.font(.system(size: 18, weight: .bold)).foregroundStyle(Color.fundo).frame(maxWidth: .infinity, minHeight: 54).background(Color.marca, in: Capsule())
                 }
             }.foregroundStyle(Color.tinta).padding(.horizontal, 14).padding(.bottom, 6)

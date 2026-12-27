@@ -5,6 +5,8 @@ struct TelaCamera: View {
     @ObservedObject var c: Cerebro
     @State private var escolhida: PhotosPickerItem?
     @State private var focoEm: CGPoint?
+    @State private var opcoes = false
+    @State private var qualManual = "Luz"
 
     var body: some View {
         ZStack {
@@ -14,6 +16,7 @@ struct TelaCamera: View {
                     topo
                     GeometryReader { g in let w = min(g.size.width, g.size.height * c.asp); quadro(CGSize(width: w, height: w / c.asp)).frame(maxWidth: .infinity, maxHeight: .infinity) }
                     Text(c.frase).font(.system(size: 16, weight: c.tom == .bom ? .semibold : .regular)).foregroundStyle(c.tom == .bom ? Color.marca : c.tom == .vivo ? .tinta : .fraca).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85).frame(height: 44).padding(.horizontal, 16)
+                    if c.manual { painelManual }
                     if c.poses { fitaPoses }
                     base
                 }
@@ -31,24 +34,52 @@ struct TelaCamera: View {
     }
 
     private var topo: some View {
-        HStack {
-            Button { c.mudaProporcao() } label: { Text(c.asp == 0.75 ? "3:4" : c.asp == 1 ? "1:1" : "9:16").frame(minWidth: 52, minHeight: 44) }.accessibilityLabel("Proporção")
+        HStack(spacing: 0) {
+            Menu {
+                Section("Em pé") { ForEach(Cerebro.proporcoes.prefix(4), id: \.0) { p in razao(p) } }
+                Section("Deitada") { ForEach(Cerebro.proporcoes.suffix(2), id: \.0) { p in razao(p) } }
+            } label: { Text(c.proporcao).frame(minWidth: 52, minHeight: 44) }.accessibilityLabel("Proporção")
             Spacer()
-            Menu { Picker("Filme", selection: $c.filme) { Text("Automático").tag(String?.none); ForEach(Filme.todos) { Text($0.nome).tag(String?.some($0.id)) } } } label: { Text("Filme: " + (c.filme.map { Filme.achar($0).nome } ?? "auto")).frame(minHeight: 44).padding(.horizontal, 8) }
-        }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.tinta).padding(.horizontal, 10)
+            Menu { Picker("Filme", selection: $c.filme) { Text("Automático").tag(String?.none); ForEach(Filme.todos) { Text($0.nome).tag(String?.some($0.id)) } } } label: { Text("Filme: " + (c.filme.map { Filme.achar($0).nome } ?? "auto")).frame(minHeight: 44) }
+            Spacer()
+            Button { c.flash.toggle() } label: { Image(systemName: c.flash ? "bolt.fill" : "bolt.slash").foregroundStyle(c.flash ? Color.marca : .tinta).frame(width: 44, height: 44) }.accessibilityLabel(c.flash ? "Flash ligado" : "Flash desligado")
+            Button { withAnimation(.snappy) { c.alternaManual() } } label: { Image(systemName: "camera.aperture").foregroundStyle(c.manual ? Color.marca : .tinta).frame(width: 44, height: 44) }.accessibilityLabel("Controles manuais")
+            Button { opcoes = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Opções")
+        }.font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.tinta).padding(.horizontal, 8)
+            .sheet(isPresented: $opcoes) { Opcoes(c: c).presentationDetents([.height(430)]).presentationDragIndicator(.visible) }
+    }
+    private func razao(_ p: (String, Double)) -> some View { Button { c.usa(proporcao: p.1) } label: { if p.0 == c.proporcao { Label(p.0, systemImage: "checkmark") } else { Text(p.0) } } }
+
+    /// Luz, ISO e tempo na mão. Tocar em Auto devolve tudo pro iPhone.
+    private var painelManual: some View {
+        let e = c.expo
+        return VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                Button { c.expoAutomatica() } label: { Text("Auto").foregroundStyle(c.expoAuto ? Color.fundo : .tinta).padding(.horizontal, 14).frame(height: 34).background(c.expoAuto ? Color.marca : .painel, in: Capsule()) }
+                ForEach([("Luz", String(format: "%+.1f", e.ev).replacingOccurrences(of: ".", with: ",")), ("ISO", "\(Int(e.iso))"), ("Tempo", e.tempo >= 0.3 ? String(format: "%.1fs", e.tempo).replacingOccurrences(of: ".", with: ",") : "1/\(Int((1 / max(e.tempo, 1e-5)).rounded()))")], id: \.0) { k, v in
+                    Button { qualManual = k } label: { HStack(spacing: 5) { Text(k).foregroundStyle(Color.fraca); Text(v).monospacedDigit() }.foregroundStyle(qualManual == k ? Color.marca : .tinta).frame(maxWidth: .infinity, minHeight: 34).background(Color.painel, in: Capsule()) }
+                }
+            }.font(.system(size: 13, weight: .semibold))
+            switch qualManual {
+            case "ISO": Slider(value: Binding(get: { log2(max(e.iso, e.isoMin)) }, set: { c.poe(iso: pow(2, $0)) }), in: log2(e.isoMin)...log2(max(e.isoMax, e.isoMin + 1)))
+            case "Tempo": Slider(value: Binding(get: { log2(max(e.tempo, 1 / 8000)) }, set: { c.poe(tempo: pow(2, $0)) }), in: log2(1.0 / 8000)...log2(0.5))
+            default: Slider(value: Binding(get: { e.ev }, set: { c.poeEV($0) }), in: -3...3)
+            }
+        }.tint(.marca).padding(.horizontal, 12).padding(.top, 8)
     }
 
     private func quadro(_ t: CGSize) -> some View {
         ZStack {
             imagem.frame(width: t.width, height: t.height).clipped()
                 .gesture(SpatialTapGesture().onEnded { p in c.toca(p.location.x / t.width, p.location.y / t.height); focoEm = p.location; let q = p.location; DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { if focoEm == q { withAnimation { focoEm = nil } } } })
-            Grade().stroke(.white.opacity(0.28), lineWidth: 0.6).allowsHitTesting(false)
+            if c.grade { Grade().stroke(.white.opacity(0.28), lineWidth: 0.6).allowsHitTesting(false) }
             if c.poses { camadaPose(t) }
             guia(t).allowsHitTesting(false)
-            if let r = c.roll, abs(r) < 30, c.fase != .busca { Nivel(roll: r).allowsHitTesting(false) }
+            if c.nivel, let r = c.roll, abs(r) < 30, c.fase != .busca { Nivel(roll: r).allowsHitTesting(false) }
             if let f = focoEm { RoundedRectangle(cornerRadius: 8).stroke(Color.marca, lineWidth: 1.5).frame(width: 70, height: 70).position(f).allowsHitTesting(false).transition(.opacity) }
             etiqueta(t)
-            VStack { Spacer(); lentes.padding(.bottom, 10) }
+            if c.fase == .mira { fitaIdeias(t) }
+            if c.fase == .parado || c.fase == .pronto { VStack { Spacer(); lentes.padding(.bottom, 10) } }
             if let n = c.conta { Text("\(n)").font(.system(size: 130, weight: .bold)).shadow(radius: 12).contentTransition(.numericText()) }
             if c.clarao { Color.black }
         }.frame(width: t.width, height: t.height).clipped()
@@ -98,6 +129,15 @@ struct TelaCamera: View {
         }
     }
 
+    /// Até 3 fotos diferentes da mesma cena, pra escolher.
+    private func fitaIdeias(_ t: CGSize) -> some View {
+        VStack(spacing: 8) {
+            ForEach(Array(c.ideias.enumerated()), id: \.offset) { i, u in
+                Button { c.escolhe(i) } label: { Image(uiImage: u).resizable().aspectRatio(contentMode: .fill).frame(width: 50, height: min(80, 50 / c.asp)).clipShape(RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).stroke(i == c.ideia ? Color.marca : .white.opacity(0.55), lineWidth: i == c.ideia ? 3 : 1.5)) }.accessibilityLabel("Ideia \(i + 1)")
+            }
+        }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+
     private var lentes: some View {
         let z = c.zoom, meio = c.zoomMin < 0.9, ops = (meio ? [0.5] : []) + [1.0, 2.0], at = ops.last { z >= $0 - 0.03 } ?? ops[0]
         return HStack(spacing: 5) {
@@ -144,3 +184,20 @@ struct TelaCamera: View {
     private func icone(_ s: String, _ t: String, _ on: Bool = false) -> some View { VStack(spacing: 4) { Image(systemName: s).font(.system(size: 21, weight: .medium)).frame(height: 26); Text(t).font(.system(size: 12, weight: .semibold)) }.foregroundStyle(on ? Color.marca : .fraca).frame(minWidth: 52, minHeight: 50) }
 }
 struct MiniFoto: View { @ObservedObject var f: Foto; var body: some View { Group { if let v = f.vista { Image(uiImage: v).resizable().aspectRatio(contentMode: .fill) } else { Color.painel } }.frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 12)) } }
+
+struct Opcoes: View {
+    @ObservedObject var c: Cerebro
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Opções").font(.title2.bold()).padding(.bottom, 10)
+            linha("Tirar sozinho quando alinhar", "Segura a mira e ele dispara", $c.tiraSozinho)
+            linha("Guardar a foto inteira também", "48 MP completos, sem recorte nem filme", $c.guardaInteira)
+            linha("Grade", nil, $c.grade)
+            linha("Nível", nil, $c.nivel)
+            Spacer(minLength: 0)
+        }.padding(24).frame(maxWidth: .infinity, alignment: .leading).background(Color.fundo.ignoresSafeArea()).foregroundStyle(Color.tinta).preferredColorScheme(.dark).fontDesign(.rounded)
+    }
+    private func linha(_ t: String, _ d: String?, _ v: Binding<Bool>) -> some View {
+        Toggle(isOn: v) { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); if let d { Text(d).font(.system(size: 14)).foregroundStyle(Color.fraca) } } }.tint(.marca).frame(minHeight: 58)
+    }
+}
